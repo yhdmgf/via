@@ -275,12 +275,14 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun refreshShizukuState() {
-        b.tvShizuku.text = when {
-            !Shizuku.pingBinder() -> "未运行（请先启动 Shizuku）"
-            Shizuku.isPreV11() -> "版本过低，请升级 Shizuku"
-            Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED -> "已授权，可静默安装"
-            else -> "已连接，未授权"
-        }
+        b.tvShizuku.text = runCatching {
+            when {
+                !Shizuku.pingBinder() -> "未运行（请先启动 Shizuku）"
+                Shizuku.isPreV11() -> "版本过低，请升级 Shizuku"
+                Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED -> "已授权，可静默安装"
+                else -> "已连接，未授权"
+            }
+        }.getOrElse { "状态未知：${it.message}" }
     }
 
     // ---------------- 工具 ----------------
