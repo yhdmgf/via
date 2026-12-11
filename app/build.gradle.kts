@@ -48,6 +48,9 @@ android {
 // 和 androidx 传递来的 com.google.guava:listenablefuture:1.0 占位包重名，排除后者
 configurations.configureEach {
     exclude(group = "com.google.guava", module = "listenablefuture")
+    // material / guava 会带入 error_prone 与 checkerframework 注解，jar 里已经有一份
+    exclude(group = "com.google.errorprone", module = "error_prone_annotations")
+    exclude(group = "org.checkerframework", module = "checker-qual")
 }
 
 dependencies {
