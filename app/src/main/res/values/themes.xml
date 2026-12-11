@@ -1,6 +1,91 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <!-- AppCompatActivity 必须继承 AppCompat 主题，否则启动即抛
-         "You need to use a Theme.AppCompat theme (or descendant) with this activity." -->
-    <style name="Theme.BVP" parent="Theme.AppCompat.Light.NoActionBar" />
+<resources xmlns:tools="http://schemas.android.com/tools">
+
+    <style name="Theme.BVP" parent="Theme.MaterialComponents.Light.NoActionBar">
+        <item name="colorPrimary">@color/bvp_primary</item>
+        <item name="colorPrimaryVariant">@color/bvp_primary_dark</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="colorSecondary">@color/bvp_accent</item>
+        <item name="colorOnSecondary">#FFFFFF</item>
+        <item name="android:windowBackground">@color/bvp_bg</item>
+        <item name="android:statusBarColor">@color/bvp_primary_dark</item>
+        <item name="android:navigationBarColor">@color/bvp_bg</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:textColorPrimary">@color/bvp_text</item>
+        <item name="materialButtonStyle">@style/BVP.Button</item>
+        <item name="materialCardViewStyle">@style/BVP.Card</item>
+        <item name="android:fontFamily">sans-serif</item>
+    </style>
+
+    <style name="BVP.Button" parent="Widget.MaterialComponents.Button">
+        <item name="cornerRadius">16dp</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:letterSpacing">0.02</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:insetTop">0dp</item>
+        <item name="android:insetBottom">0dp</item>
+    </style>
+
+    <style name="BVP.Button.Outlined" parent="Widget.MaterialComponents.Button.OutlinedButton">
+        <item name="cornerRadius">16dp</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:letterSpacing">0.02</item>
+        <item name="strokeColor">@color/bvp_primary</item>
+        <item name="android:textColor">@color/bvp_primary</item>
+        <item name="android:minHeight">48dp</item>
+    </style>
+
+    <style name="BVP.Button.Small" parent="Widget.MaterialComponents.Button.TextButton">
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textColor">@color/bvp_primary</item>
+        <item name="android:minWidth">0dp</item>
+        <item name="android:minHeight">36dp</item>
+    </style>
+
+    <style name="BVP.Card" parent="Widget.MaterialComponents.CardView">
+        <item name="cardCornerRadius">20dp</item>
+        <item name="cardElevation">0dp</item>
+        <item name="cardBackgroundColor">@color/bvp_card</item>
+        <item name="strokeColor">@color/bvp_stroke</item>
+        <item name="strokeWidth">1dp</item>
+        <item name="cardPreventCornerOverlap">true</item>
+        <item name="cardUseCompatPadding">false</item>
+    </style>
+
+    <style name="BVP.SectionTitle" parent="">
+        <item name="android:textSize">16sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">@color/bvp_text</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:letterSpacing">0.01</item>
+    </style>
+
+    <style name="BVP.Body" parent="">
+        <item name="android:textSize">14sp</item>
+        <item name="android:textColor">@color/bvp_text_sub</item>
+        <item name="android:lineSpacingExtra">4dp</item>
+        <item name="android:fontFamily">sans-serif</item>
+    </style>
+
+    <style name="BVP.Hint" parent="">
+        <item name="android:textSize">13sp</item>
+        <item name="android:textColor">#9AA1B1</item>
+        <item name="android:fontFamily">sans-serif</item>
+    </style>
+
+    <style name="BVP.Input" parent="Widget.MaterialComponents.TextInputLayout.OutlinedBox">
+        <item name="boxCornerRadiusTopStart">14dp</item>
+        <item name="boxCornerRadiusTopEnd">14dp</item>
+        <item name="boxCornerRadiusBottomStart">14dp</item>
+        <item name="boxCornerRadiusBottomEnd">14dp</item>
+        <item name="boxStrokeColor">@color/bvp_primary</item>
+        <item name="hintTextColor">@color/bvp_primary</item>
+        <item name="android:textColorHint">#9AA1B1</item>
+    </style>
 </resources>

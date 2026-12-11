@@ -156,7 +156,7 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
-        val keystore = if (b.switchDefaultSign.isChecked) {
+        val custom = if (b.switchDefaultSign.isChecked) {
             null
         } else {
             val ks = keystoreFile
@@ -176,19 +176,43 @@ class MainActivity : AppCompatActivity() {
         b.btnPatch.isEnabled = false
         b.btnInstall.visibility = android.view.View.GONE
         log("开始集成：${src.name} + ${module.name}")
+        log("系统默认 KeyStore 类型：${runCatching { java.security.KeyStore.getDefaultType() }.getOrDefault("未知")}")
+
+        // 默认签名：先用自带 PKCS12 测试证书，失败再退回 LSPatch 内置 keystore
+        val attempts: List<Pair<String, KeystoreSpec?>> = if (custom != null) {
+            listOf("自定义签名" to custom)
+        } else {
+            listOfNotNull(
+                "自带测试签名" to builtinTestKeystore(),
+                "LSPatch 内置签名" to null
+            ).distinctBy { it.second?.path ?: "builtin" }
+        }
 
         lifecycleScope.launch {
+            var lastError: Throwable? = null
             try {
-                val result = withContext(Dispatchers.IO) {
-                    PatchEngine { line -> runOnUiThread { log(line) } }
-                        .patch(src, module, outDir, keystore)
+                var result: File? = null
+                for ((label, spec) in attempts) {
+                    try {
+                        log("—— 用 $label 签名 ——")
+                        result = withContext(Dispatchers.IO) {
+                            PatchEngine({ line -> runOnUiThread { log(line) } })
+                                .patch(src, module, outDir, spec)
+                        }
+                        break
+                    } catch (t: Throwable) {
+                        lastError = t
+                        log("这种方式失败：${t.message}")
+                        log(stackOf(t))
+                    }
                 }
-                outputApk = result
-                log("完成：${result.absolutePath}  ${result.length() / 1024} KB")
+                val done = result ?: throw (lastError ?: IllegalStateException("集成失败"))
+                outputApk = done
+                log("完成：${done.absolutePath}  ${done.length() / 1024} KB")
 
                 // 如果选了输出目录，再导出到用户指定位置
                 outTree?.let { tree ->
-                    val ok = withContext(Dispatchers.IO) { copyToTree(tree, result) }
+                    val ok = withContext(Dispatchers.IO) { copyToTree(tree, done) }
                     log(if (ok) "已导出到指定目录" else "导出到指定目录失败")
                 }
 
@@ -196,6 +220,7 @@ class MainActivity : AppCompatActivity() {
                 toast("集成完成")
             } catch (e: Throwable) {
                 log("失败：${e.message}")
+                log(stackOf(e))
                 toast("集成失败，见日志")
             } finally {
                 running = false
@@ -286,6 +311,34 @@ class MainActivity : AppCompatActivity() {
     }
 
     // ---------------- 工具 ----------------
+
+    /** 把自带的 PKCS12 测试证书解到私有目录，作为默认签名。 */
+    private fun builtinTestKeystore(): KeystoreSpec? = runCatching {
+        val target = File(filesDir, "test-keystore.p12")
+        if (!target.exists() || target.length() < 100) {
+            assets.open("ks_p12").use { input ->
+                target.outputStream().use { output -> input.copyTo(output) }
+            }
+        }
+        KeystoreSpec(target.absolutePath, "123456", "key0", "123456")
+    }.getOrElse {
+        log("准备测试签名失败：${it.message}")
+        null
+    }
+
+    private fun stackOf(t: Throwable, maxFrames: Int = 8): String {
+        val sb = StringBuilder()
+        var cur: Throwable? = t
+        var depth = 0
+        while (cur != null && depth < 4) {
+            sb.append(if (depth == 0) "" else "Caused by: ")
+                .append(cur.javaClass.name).append(": ").append(cur.message ?: "").append('\n')
+            cur.stackTrace.take(maxFrames).forEach { sb.append("    at ").append(it).append('\n') }
+            cur = cur.cause
+            depth++
+        }
+        return sb.toString().trimEnd()
+    }
 
     private fun copyUriToFile(uri: Uri, target: File): File? = try {
         contentResolver.openInputStream(uri)?.use { input ->

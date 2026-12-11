@@ -18,7 +18,13 @@ data class KeystoreSpec(
  * 固定使用集成模式：传 -m 嵌入模块、不传 --manager。
  * 通过反射调用是为了绕开 doCommandLine() 抛出的包级私有异常类型。
  */
-class PatchEngine(private val sink: (String) -> Unit) {
+class PatchEngine(
+    private val sink: (String) -> Unit,
+    private val verbose: Boolean = true
+) {
+
+    @Volatile
+    private var phase = ""
 
     private val logger = object : Logger() {
         override fun d(msg: String) {
@@ -26,6 +32,7 @@ class PatchEngine(private val sink: (String) -> Unit) {
         }
 
         override fun i(msg: String) {
+            if (msg.contains("Register apk signer")) phase = "singer:" + msg
             sink(msg)
         }
 
@@ -34,6 +41,13 @@ class PatchEngine(private val sink: (String) -> Unit) {
         }
     }
 
+    /** 上一次失败发生在哪个阶段，供调用方判断能否换签名重试。 */
+    val lastPhase: String get() = phase
+
+    /**
+     * 执行一次补丁。keystore 为 null 时用 LSPatch 内置的 assets/keystore。
+     * 失败时抛出原始异常（含 cause 链），由调用方决定是否换签名重试。
+     */
     fun patch(
         srcApk: File,
         moduleApk: File,
@@ -42,6 +56,9 @@ class PatchEngine(private val sink: (String) -> Unit) {
         sigBypassLevel: Int = 1
     ): File {
         outDir.mkdirs()
+        phase = ""
+        outDir.listFiles { f -> f.isFile && f.name.endsWith("-lspatched.apk") }
+            ?.forEach { it.delete() }
 
         val args = buildList {
             add("-f")

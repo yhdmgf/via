@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="bvp_primary">#4A7DFF</color>
+    <color name="bvp_primary_dark">#3B62E0</color>
+    <color name="bvp_accent">#7C5CFF</color>
+    <color name="bvp_bg">#F3F5FB</color>
+    <color name="bvp_card">#FFFFFF</color>
+    <color name="bvp_stroke">#E6EAF5</color>
+    <color name="bvp_text">#101828</color>
+    <color name="bvp_text_sub">#6B7385</color>
+    <color name="bvp_log_bg">#0F1522</color>
+    <color name="bvp_log_text">#9BE7C4</color>
+    <color name="bvp_success">#12B76A</color>
+</resources>
