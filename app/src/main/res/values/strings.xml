@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">BetterVia 集成器</string>
+    <string name="title">Via + BetterVia 一键集成</string>
+
+    <string name="module_section">模块</string>
+    <string name="btn_check_module">检查并下载最新 BetterVia</string>
+
+    <string name="via_section">Via 安装包（原版 APK）</string>
+    <string name="btn_pick_via">选择本地 Via APK</string>
+
+    <string name="sign_section">签名</string>
+    <string name="use_default_sign">使用内置测试签名（key0 / 123456）</string>
+    <string name="btn_pick_keystore">选择 .jks 文件</string>
+    <string name="hint_store_pass">keystore 密码（默认 123456）</string>
+    <string name="hint_alias">别名（默认 key0）</string>
+    <string name="hint_key_pass">别名密码（默认 123456）</string>
+
+    <string name="shizuku_section">Shizuku（用于静默安装生成的 APK）</string>
+    <string name="shizuku_unknown">未检测</string>
+    <string name="btn_request_shizuku">检测 / 申请 Shizuku 权限</string>
+
+    <string name="out_section">输出</string>
+    <string name="btn_pick_out">选择输出目录（可选）</string>
+    <string name="out_default">默认：应用私有目录 output/</string>
+
+    <string name="btn_patch">开始集成</string>
+    <string name="btn_install">安装生成的 APK</string>
+</resources>

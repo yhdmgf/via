@@ -1,0 +1,321 @@
+package com.bvp.patcher
+
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Bundle
+import android.provider.OpenableColumns
+import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.FileProvider
+import androidx.lifecycle.lifecycleScope
+import com.bvp.patcher.databinding.ActivityMainBinding
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import rikka.shizuku.Shizuku
+import java.io.File
+
+class MainActivity : AppCompatActivity() {
+
+    private lateinit var b: ActivityMainBinding
+
+    private var viaApk: File? = null
+    private var keystoreFile: File? = null
+    private var moduleApk: File? = null
+    private var outputApk: File? = null
+    private var outTree: Uri? = null
+    private var running = false
+
+    private val moduleDir by lazy { File(filesDir, "modules").apply { mkdirs() } }
+    private val outDir by lazy { File(filesDir, "output").apply { mkdirs() } }
+    private val workDir by lazy { File(cacheDir, "work").apply { mkdirs() } }
+
+    private val pickVia =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+            if (uri == null) return@registerForActivityResult
+            val file = copyUriToFile(uri, File(workDir, "via.apk"))
+            if (file == null) {
+                toast("读取 Via 安装包失败")
+                return@registerForActivityResult
+            }
+            viaApk = file
+            b.tvVia.text = "${displayName(uri)}\n${file.length() / 1024} KB"
+            log("已选择 Via：${displayName(uri)}")
+        }
+
+    private val pickKeystore =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+            if (uri == null) return@registerForActivityResult
+            val file = copyUriToFile(uri, File(workDir, "custom.jks"))
+            if (file == null) {
+                toast("读取 keystore 失败")
+                return@registerForActivityResult
+            }
+            keystoreFile = file
+            b.tvKeystore.text = "${displayName(uri)}\n${file.length()} B"
+        }
+
+    private val pickOutDir =
+        registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri: Uri? ->
+            if (uri == null) return@registerForActivityResult
+            outTree = uri
+            b.tvOut.text = "已选择：$uri"
+        }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        b = ActivityMainBinding.inflate(layoutInflater)
+        setContentView(b.root)
+
+        b.btnPickVia.setOnClickListener {
+            pickVia.launch(arrayOf("application/vnd.android.package-archive", "*/*"))
+        }
+        b.btnPickKeystore.setOnClickListener { pickKeystore.launch(arrayOf("*/*")) }
+        b.btnPickOut.setOnClickListener { pickOutDir.launch(null) }
+        b.btnCheckModule.setOnClickListener { checkModule() }
+        b.btnPatch.setOnClickListener { startPatch() }
+        b.btnShizuku.setOnClickListener { handleShizuku() }
+        b.btnInstall.setOnClickListener { installOutput() }
+
+        b.switchDefaultSign.setOnCheckedChangeListener { _, isDefault ->
+            b.layoutCustomSign.visibility = if (isDefault) android.view.View.GONE else android.view.View.VISIBLE
+        }
+
+        Shizuku.addRequestPermissionResultListener { _, grantResult ->
+            if (grantResult == PackageManager.PERMISSION_GRANTED) {
+                log("Shizuku 授权成功")
+                refreshShizukuState()
+            } else {
+                log("Shizuku 授权被拒绝，将回退到系统安装界面")
+            }
+        }
+
+        refreshShizukuState()
+    }
+
+    override fun onDestroy() {
+        Shizuku.removeRequestPermissionResultListener { _, _ -> }
+        super.onDestroy()
+    }
+
+    // ---------------- 模块 ----------------
+
+    private fun checkModule() {
+        if (running) return
+        running = true
+        b.btnCheckModule.isEnabled = false
+        b.tvModule.text = "正在查询最新版本…"
+
+        lifecycleScope.launch {
+            try {
+                val release = withContext(Dispatchers.IO) { ModuleRepository.fetchLatest() }
+                log("最新 BetterVia 版本：${release.version}（${release.apkName}，${release.size / 1024} KB）")
+
+                val cached = ModuleRepository.localApk(moduleDir, release)
+                if (cached.exists() && cached.length() > 100_000) {
+                    moduleApk = cached
+                    b.tvModule.text = "版本 ${release.version}\n已缓存：${cached.name}"
+                    log("复用已下载模块：${cached.absolutePath}")
+                } else {
+                    b.tvModule.text = "版本 ${release.version}\n正在下载…"
+                    val file = withContext(Dispatchers.IO) {
+                        ModuleRepository.download(release, moduleDir) { p ->
+                            runOnUiThread { b.tvModule.text = "版本 ${release.version}\n下载中 $p%" }
+                        }
+                    }
+                    moduleApk = file
+                    b.tvModule.text = "版本 ${release.version}\n已下载：${file.name}"
+                    log("模块已保存到私有目录：${file.absolutePath}")
+                }
+            } catch (e: Exception) {
+                b.tvModule.text = "检测失败：${e.message}"
+                log("检测失败：${e.message}")
+            } finally {
+                running = false
+                b.btnCheckModule.isEnabled = true
+            }
+        }
+    }
+
+    // ---------------- 集成 ----------------
+
+    private fun startPatch() {
+        if (running) return
+        val src = viaApk
+        if (src == null) {
+            toast("先选择 Via 安装包")
+            return
+        }
+        val module = moduleApk
+        if (module == null) {
+            toast("先检查并下载模块")
+            return
+        }
+
+        val keystore = if (b.switchDefaultSign.isChecked) {
+            null
+        } else {
+            val ks = keystoreFile
+            if (ks == null) {
+                toast("请选择 keystore 文件")
+                return
+            }
+            KeystoreSpec(
+                path = ks.absolutePath,
+                storePass = b.etStorePass.text.toString().ifBlank { "123456" },
+                alias = b.etAlias.text.toString().ifBlank { "key0" },
+                keyPass = b.etKeyPass.text.toString().ifBlank { "123456" }
+            )
+        }
+
+        running = true
+        b.btnPatch.isEnabled = false
+        b.btnInstall.visibility = android.view.View.GONE
+        log("开始集成：${src.name} + ${module.name}")
+
+        lifecycleScope.launch {
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    PatchEngine { line -> runOnUiThread { log(line) } }
+                        .patch(src, module, outDir, keystore)
+                }
+                outputApk = result
+                log("完成：${result.absolutePath}  ${result.length() / 1024} KB")
+
+                // 如果选了输出目录，再导出到用户指定位置
+                outTree?.let { tree ->
+                    val ok = withContext(Dispatchers.IO) { copyToTree(tree, result) }
+                    log(if (ok) "已导出到指定目录" else "导出到指定目录失败")
+                }
+
+                b.btnInstall.visibility = android.view.View.VISIBLE
+                toast("集成完成")
+            } catch (e: Throwable) {
+                log("失败：${e.message}")
+                toast("集成失败，见日志")
+            } finally {
+                running = false
+                b.btnPatch.isEnabled = true
+            }
+        }
+    }
+
+    // ---------------- 安装（优先 Shizuku） ----------------
+
+    private fun installOutput() {
+        val apk = outputApk ?: return
+        if (shizukuGranted() && installViaShizuku(apk)) {
+            toast("已通过 Shizuku 安装")
+            return
+        }
+        installViaIntent(apk)
+    }
+
+    private fun installViaShizuku(apk: File): Boolean = try {
+        // Shizuku 进程以 shell 身份运行，读不到应用私有目录，先推到 /data/local/tmp
+        val remote = "/data/local/tmp/bvp_install.apk"
+        val push = Shizuku.newProcess(arrayOf("sh", "-c", "cat > $remote"), null, null)
+        apk.inputStream().use { input -> input.copyTo(push.outputStream) }
+        push.outputStream.close()
+        val pushCode = push.waitFor()
+        log("Shizuku 推送返回码：$pushCode")
+
+        val install = Shizuku.newProcess(
+            arrayOf("pm", "install", "-r", "-d", "--user", "0", remote), null, null
+        )
+        val code = install.waitFor()
+        val err = install.errorStream.bufferedReader().readText()
+        val out = install.inputStream.bufferedReader().readText()
+        log("Shizuku 安装返回码：$code ${out.trim()} ${err.trim()}".trim())
+        code == 0
+    } catch (e: Throwable) {
+        log("Shizuku 安装异常：${e.message}")
+        false
+    }
+
+    private fun installViaIntent(apk: File) {
+        val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", apk)
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, "application/vnd.android.package-archive")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { startActivity(intent) }
+            .onFailure { toast("没有可用的安装器，请手动到 ${apk.parent} 安装") }
+    }
+
+    // ---------------- Shizuku ----------------
+
+    private fun shizukuGranted(): Boolean = try {
+        Shizuku.pingBinder() && Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED
+    } catch (e: Throwable) {
+        false
+    }
+
+    private fun handleShizuku() {
+        if (!Shizuku.pingBinder()) {
+            toast("Shizuku 未运行，请先启动 Shizuku")
+            log("Shizuku 未运行")
+            return
+        }
+        if (Shizuku.isPreV11()) {
+            toast("Shizuku 版本过低，请升级")
+            return
+        }
+        if (Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED) {
+            log("Shizuku 已授权")
+            refreshShizukuState()
+        } else {
+            log("申请 Shizuku 权限…")
+            Shizuku.requestPermission(1001)
+        }
+    }
+
+    private fun refreshShizukuState() {
+        b.tvShizuku.text = when {
+            !Shizuku.pingBinder() -> "未运行（请先启动 Shizuku）"
+            Shizuku.isPreV11() -> "版本过低，请升级 Shizuku"
+            Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED -> "已授权，可静默安装"
+            else -> "已连接，未授权"
+        }
+    }
+
+    // ---------------- 工具 ----------------
+
+    private fun copyUriToFile(uri: Uri, target: File): File? = try {
+        contentResolver.openInputStream(uri)?.use { input ->
+            target.outputStream().use { output -> input.copyTo(output) }
+        }
+        if (target.exists() && target.length() > 0) target else null
+    } catch (e: Exception) {
+        log("读取文件失败：${e.message}")
+        null
+    }
+
+    private fun copyToTree(tree: Uri, src: File): Boolean = try {
+        val doc = androidx.documentfile.provider.DocumentFile.fromTreeUri(this, tree)
+        val target = doc?.createFile("application/vnd.android.package-archive", src.name)
+        if (target == null) false
+        else {
+            contentResolver.openOutputStream(target.uri)?.use { out ->
+                src.inputStream().use { it.copyTo(out) }
+            }
+            true
+        }
+    } catch (e: Exception) {
+        log("导出失败：${e.message}")
+        false
+    }
+
+    private fun displayName(uri: Uri): String =
+        contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+            if (c.moveToFirst()) c.getString(0) else uri.lastPathSegment
+        } ?: (uri.lastPathSegment ?: "未知文件")
+
+    private fun log(line: String) {
+        b.tvLog.append(if (b.tvLog.text.isNullOrEmpty()) line else "\n$line")
+    }
+
+    private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+}
