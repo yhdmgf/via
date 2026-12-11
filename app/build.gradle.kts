@@ -44,6 +44,12 @@ android {
     }
 }
 
+// lspatch-cli.jar 内置了一份 guava 的 ListenableFuture，
+// 和 androidx 传递来的 com.google.guava:listenablefuture:1.0 占位包重名，排除后者
+configurations.configureEach {
+    exclude(group = "com.google.guava", module = "listenablefuture")
+}
+
 dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.appcompat:appcompat:1.7.0")
