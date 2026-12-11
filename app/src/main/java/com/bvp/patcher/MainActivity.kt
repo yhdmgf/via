@@ -164,12 +164,19 @@ class MainActivity : AppCompatActivity() {
                 toast("请选择 keystore 文件")
                 return
             }
-            KeystoreSpec(
-                path = ks.absolutePath,
-                storePass = b.etStorePass.text.toString().ifBlank { "123456" },
-                alias = b.etAlias.text.toString().ifBlank { "key0" },
-                keyPass = b.etKeyPass.text.toString().ifBlank { "123456" }
+            val storePass = b.etStorePass.text.toString().ifBlank { "123456" }
+            val alias = b.etAlias.text.toString().ifBlank { "key0" }
+            val keyPass = b.etKeyPass.text.toString().ifBlank { "123456" }
+            val converted = KeystoreFactory.fromUserFile(
+                ks, storePass, alias, keyPass, File(filesDir, "custom-sign.keystore")
             )
+            if (converted == null) {
+                log("该 keystore 无法转换为系统可读格式，按原样尝试")
+                KeystoreSpec(path = ks.absolutePath, storePass = storePass, alias = alias, keyPass = keyPass)
+            } else {
+                log("自定义签名已转换：${converted.path}")
+                converted
+            }
         }
 
         running = true
@@ -178,7 +185,7 @@ class MainActivity : AppCompatActivity() {
         log("开始集成：${src.name} + ${module.name}")
         log("系统默认 KeyStore 类型：${runCatching { java.security.KeyStore.getDefaultType() }.getOrDefault("未知")}")
 
-        // 默认签名：先用自带 PKCS12 测试证书，失败再退回 LSPatch 内置 keystore
+        // 默认签名：在设备上生成系统可读的 keystore（BKS v1），失败再退回 LSPatch 内置 keystore
         val attempts: List<Pair<String, KeystoreSpec?>> = if (custom != null) {
             listOf("自定义签名" to custom)
         } else {
@@ -312,18 +319,15 @@ class MainActivity : AppCompatActivity() {
 
     // ---------------- 工具 ----------------
 
-    /** 把自带的 PKCS12 测试证书解到私有目录，作为默认签名。 */
-    private fun builtinTestKeystore(): KeystoreSpec? = runCatching {
-        val target = File(filesDir, "test-keystore.p12")
-        if (!target.exists() || target.length() < 100) {
-            assets.open("ks_p12").use { input ->
-                target.outputStream().use { output -> input.copyTo(output) }
-            }
+    /** 用内置证书在设备上生成系统可读的签名库（BKS v1）。 */
+    private fun builtinTestKeystore(): KeystoreSpec? {
+        val spec = KeystoreFactory.builtin(this, File(filesDir, "builtin-sign.keystore"))
+        if (spec == null) {
+            log("内置签名生成失败，退回 LSPatch 默认签名")
+        } else {
+            log("内置签名已就绪：${spec.path}")
         }
-        KeystoreSpec(target.absolutePath, "123456", "key0", "123456")
-    }.getOrElse {
-        log("准备测试签名失败：${it.message}")
-        null
+        return spec
     }
 
     private fun stackOf(t: Throwable, maxFrames: Int = 8): String {
