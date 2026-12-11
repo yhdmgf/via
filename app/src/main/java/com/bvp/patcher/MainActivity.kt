@@ -32,6 +32,15 @@ class MainActivity : AppCompatActivity() {
     private val outDir by lazy { File(filesDir, "output").apply { mkdirs() } }
     private val workDir by lazy { File(cacheDir, "work").apply { mkdirs() } }
 
+    private val shizukuListener = Shizuku.OnRequestPermissionResultListener { _, grantResult ->
+        if (grantResult == PackageManager.PERMISSION_GRANTED) {
+            log("Shizuku 授权成功")
+        } else {
+            log("Shizuku 授权被拒绝，将回退到系统安装界面")
+        }
+        refreshShizukuState()
+    }
+
     private val pickVia =
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
             if (uri == null) return@registerForActivityResult
@@ -83,20 +92,13 @@ class MainActivity : AppCompatActivity() {
             b.layoutCustomSign.visibility = if (isDefault) android.view.View.GONE else android.view.View.VISIBLE
         }
 
-        Shizuku.addRequestPermissionResultListener { _, grantResult ->
-            if (grantResult == PackageManager.PERMISSION_GRANTED) {
-                log("Shizuku 授权成功")
-                refreshShizukuState()
-            } else {
-                log("Shizuku 授权被拒绝，将回退到系统安装界面")
-            }
-        }
+        Shizuku.addRequestPermissionResultListener(shizukuListener)
 
         refreshShizukuState()
     }
 
     override fun onDestroy() {
-        Shizuku.removeRequestPermissionResultListener { _, _ -> }
+        runCatching { Shizuku.removeRequestPermissionResultListener(shizukuListener) }
         super.onDestroy()
     }
 
@@ -216,14 +218,14 @@ class MainActivity : AppCompatActivity() {
     private fun installViaShizuku(apk: File): Boolean = try {
         // Shizuku 进程以 shell 身份运行，读不到应用私有目录，先推到 /data/local/tmp
         val remote = "/data/local/tmp/bvp_install.apk"
-        val push = Shizuku.newProcess(arrayOf("sh", "-c", "cat > $remote"), null, null)
+        val push = ShizukuShell.exec(arrayOf("sh", "-c", "cat > $remote"))
         apk.inputStream().use { input -> input.copyTo(push.outputStream) }
         push.outputStream.close()
         val pushCode = push.waitFor()
         log("Shizuku 推送返回码：$pushCode")
 
-        val install = Shizuku.newProcess(
-            arrayOf("pm", "install", "-r", "-d", "--user", "0", remote), null, null
+        val install = ShizukuShell.exec(
+            arrayOf("pm", "install", "-r", "-d", "--user", "0", remote)
         )
         val code = install.waitFor()
         val err = install.errorStream.bufferedReader().readText()
