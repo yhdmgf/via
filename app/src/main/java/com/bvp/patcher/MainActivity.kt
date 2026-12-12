@@ -578,7 +578,22 @@ class MainActivity : AppCompatActivity() {
                 log("改包名校验未通过（读出：${readBack ?: "无法解析"}，期望：$wantPkg），已按原包名继续")
             } else {
                 log("改包名校验通过：$readBack")
-                input = renamed
+                // LSPatch 会读输入包的签名证书，改名后原签名已失效，必须重新签一次
+                val spec = custom ?: builtinTestKeystore()
+                val signed = if (spec != null) {
+                    val f = File(workDir, "via-renamed-signed.apk")
+                    log("重新签名改名后的包…")
+                    ApkSignerHelper.sign(renamed, f, spec)
+                } else {
+                    null
+                }
+                if (signed != null) {
+                    log("已重新签名：${signed.name}（${signed.length() / 1024} KB）")
+                    input = signed
+                } else {
+                    log("重新签名失败，继续用未签名的改名包（LSPatch 可能会拒绝）")
+                    input = renamed
+                }
                 viaPkg = wantPkg
             }
         } else if (wantPkg.isNotEmpty() && wantPkg == originalPkg) {

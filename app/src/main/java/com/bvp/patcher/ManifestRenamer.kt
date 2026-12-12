@@ -267,7 +267,13 @@ object ManifestRenamer {
         zip.getInputStream(e).use { it.readBytes() }
     }
 
-    /** 原样搬运所有条目（保持压缩方式），只替换清单，并丢掉旧签名。 */
+    /**
+     * 原样搬运所有条目（保持压缩方式），只替换清单。
+     *
+     * META-INF 里的旧签名文件必须保留：LSPatch 会读原包的签名证书
+     * （ApkSignatureHelper.getApkSignInfo），读不到就直接报
+     * "get original signature failed"。最终签名由 LSPatch 重新写入。
+     */
     private fun writeApk(src: File, dst: File, newManifest: ByteArray) {
         dst.delete()
         ZipFile(src).use { zip ->
@@ -277,9 +283,6 @@ object ManifestRenamer {
                     val e = entries.nextElement()
                     if (e.isDirectory) continue
                     val n = e.name
-                    if (n.startsWith("META-INF/") &&
-                        (n.endsWith(".SF") || n.endsWith(".RSA") || n.endsWith(".DSA") || n.endsWith(".EC"))
-                    ) continue
                     if (n == "AndroidManifest.xml") continue
 
                     val bytes = zip.getInputStream(e).use { it.readBytes() }
