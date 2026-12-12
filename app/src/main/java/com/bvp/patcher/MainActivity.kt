@@ -636,6 +636,7 @@ class MainActivity : AppCompatActivity() {
             var lastError: Throwable? = null
             try {
                 var result: File? = null
+                var usedSpec: KeystoreSpec? = null
                 for ((label, spec) in attempts) {
                     try {
                         log("—— 用 $label 签名 ——")
@@ -643,6 +644,7 @@ class MainActivity : AppCompatActivity() {
                             PatchEngine({ line -> runOnUiThread { log(line) } })
                                 .patch(input, module, outDir, spec)
                         }
+                        usedSpec = spec
                         break
                     } catch (t: Throwable) {
                         lastError = t
@@ -650,7 +652,36 @@ class MainActivity : AppCompatActivity() {
                         log(stackOf(t))
                     }
                 }
-                val done = result ?: throw (lastError ?: IllegalStateException("集成失败"))
+                val patched = result ?: throw (lastError ?: IllegalStateException("集成失败"))
+
+                // LSPatch 写出的 zip 不做对齐：resources.arsc 没对齐的包在 targetSdk >= 30 上装不上
+                // （HyperOS 报「安装失败(-124) 该安装包与您的系统不兼容」）。这里补对齐 + 补签名。
+                val notes = ArrayList<String>()
+                val signSpec = usedSpec
+                val done = withContext(Dispatchers.IO) {
+                    var f = patched
+                    if (signSpec != null) {
+                        runCatching {
+                            // 旧 v1 签名文件对改过的包已经无效，先清掉再对齐 + 重签
+                            val aligned = File(patched.parentFile, "aligned-${patched.name}")
+                            ApkZip.rewrite(patched, aligned, drop = ApkZip.signatureEntries(patched))
+                            val signed = File(patched.parentFile, "signed-${patched.name}")
+                            val out = ApkSignerHelper.sign(aligned, signed, signSpec)
+                            if (out != null) {
+                                f = out
+                                aligned.delete()
+                            } else {
+                                aligned.delete()
+                                notes.add("成品补签名失败，沿用 LSPatch 的签名（可能仍装不上）")
+                            }
+                        }.onFailure {
+                            notes.add("成品对齐/补签名失败：${it.javaClass.simpleName} ${it.message}")
+                        }
+                    }
+                    f
+                }
+                notes.forEach { log(it) }
+                log("成品自检：${ApkZip.inspect(done)}")
                 outputApk = done
                 log("完成：${done.absolutePath}  ${done.length() / 1024} KB")
 

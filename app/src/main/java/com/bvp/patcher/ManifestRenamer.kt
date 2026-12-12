@@ -4,10 +4,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
-import java.util.zip.CRC32
-import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
-import java.util.zip.ZipOutputStream
 
 /**
  * 改包名（共存版）。
@@ -268,46 +265,16 @@ object ManifestRenamer {
     }
 
     /**
-     * 原样搬运所有条目（保持压缩方式），只替换清单。
+     * 原样搬运所有条目（保持压缩方式、按 zipalign 对齐），只替换清单。
      *
      * META-INF 里的旧签名文件必须保留：LSPatch 会读原包的签名证书
      * （ApkSignatureHelper.getApkSignInfo），读不到就直接报
      * "get original signature failed"。最终签名由 LSPatch 重新写入。
+     *
+     * 对齐不能省：重写 zip 会把 resources.arsc 的 4 字节对齐搞丢，
+     * targetSdk >= 30 的包会装不上（HyperOS 报 -124 与系统不兼容）。
      */
     private fun writeApk(src: File, dst: File, newManifest: ByteArray) {
-        dst.delete()
-        ZipFile(src).use { zip ->
-            ZipOutputStream(dst.outputStream().buffered()).use { out ->
-                val entries = zip.entries()
-                while (entries.hasMoreElements()) {
-                    val e = entries.nextElement()
-                    if (e.isDirectory) continue
-                    val n = e.name
-                    if (n == "AndroidManifest.xml") continue
-
-                    val bytes = zip.getInputStream(e).use { it.readBytes() }
-                    val ne = ZipEntry(n)
-                    ne.time = e.time
-                    if (e.method == ZipEntry.STORED) {
-                        val crc = CRC32().apply { update(bytes) }
-                        ne.method = ZipEntry.STORED
-                        ne.size = bytes.size.toLong()
-                        ne.compressedSize = bytes.size.toLong()
-                        ne.crc = crc.value
-                    } else {
-                        ne.method = ZipEntry.DEFLATED
-                    }
-                    out.putNextEntry(ne)
-                    out.write(bytes)
-                    out.closeEntry()
-                }
-                val me = ZipEntry("AndroidManifest.xml")
-                me.method = ZipEntry.DEFLATED
-                me.time = 0L
-                out.putNextEntry(me)
-                out.write(newManifest)
-                out.closeEntry()
-            }
-        }
+        ApkZip.rewrite(src, dst, mapOf("AndroidManifest.xml" to newManifest))
     }
 }
