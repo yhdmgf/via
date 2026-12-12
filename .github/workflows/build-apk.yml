@@ -32,6 +32,19 @@ jobs:
       - name: Build debug APK
         run: ./gradlew assembleDebug --no-daemon --stacktrace
 
+      # LSPatch 修补时要读 assets/lspatch/so/<abi>/liblspatch.so，
+      # 缺一个就会在 "Adding native lib..." 处 NPE，这里先卡住
+      - name: Verify native libs packaged
+        run: |
+          APK=$(ls app/build/outputs/apk/debug/*.apk | head -1)
+          echo "APK: $APK"
+          unzip -l "$APK" | grep "assets/lspatch/so/"
+          for abi in arm64-v8a armeabi-v7a x86 x86_64; do
+            unzip -l "$APK" | grep -q "assets/lspatch/so/$abi/liblspatch.so" \
+              || { echo "缺少 $abi 的 liblspatch.so"; exit 1; }
+          done
+          echo "native 库齐全"
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:

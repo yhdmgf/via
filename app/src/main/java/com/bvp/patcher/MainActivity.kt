@@ -185,6 +185,16 @@ class MainActivity : AppCompatActivity() {
         log("开始集成：${src.name} + ${module.name}")
         log("系统默认 KeyStore 类型：${runCatching { java.security.KeyStore.getDefaultType() }.getOrDefault("未知")}")
 
+        // LSPatch 打补丁时要按 abi 从 assets/lspatch/so 读 liblspatch.so，缺了会在 "Adding native lib" 处崩
+        val abis = listOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
+        val missingSo = abis.filter { abi ->
+            javaClass.classLoader?.getResourceAsStream("assets/lspatch/so/$abi/liblspatch.so") == null
+        }
+        log(
+            if (missingSo.isEmpty()) "native 库自检通过（${abis.size} 个架构）"
+            else "native 库缺失：${missingSo.joinToString()} —— 构建时被裁剪，打补丁会失败"
+        )
+
         // 默认签名：在设备上生成系统可读的 keystore（BKS v1），失败再退回 LSPatch 内置 keystore
         val attempts: List<Pair<String, KeystoreSpec?>> = if (custom != null) {
             listOf("自定义签名" to custom)
