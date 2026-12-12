@@ -5,9 +5,16 @@ import android.content.Intent
 import android.text.Editable
 import android.text.TextWatcher
 import android.content.pm.PackageManager
+import android.graphics.Typeface
 import android.net.Uri
 import android.os.Bundle
 import android.provider.OpenableColumns
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
@@ -119,7 +126,7 @@ class MainActivity : AppCompatActivity() {
         }
         b.btnPickKeystore.setOnClickListener { guard("选择签名") { pickKeystore.launch(arrayOf("*/*")) } }
         b.btnPickOut.setOnClickListener { guard("选择目录") { pickOutDir.launch(null) } }
-        b.btnCheckModule.setOnClickListener { guard("检测模块") { checkModule() } }
+        b.btnCheckModule.setOnClickListener { guard("选择模块版本") { openModulePicker() } }
         b.btnPatch.setOnClickListener { guard("开始集成") { startPatch() } }
         b.btnShizuku.setOnClickListener { guard("Shizuku") { handleShizuku() } }
         b.btnInstall.setOnClickListener { guard("安装") { installOutput() } }
@@ -139,6 +146,10 @@ class MainActivity : AppCompatActivity() {
 
         restorePrefs()
         bindPrefSaving()
+        b.tvVersion.text = "v" + (runCatching {
+            packageManager.getPackageInfo(packageName, 0).versionName
+        }.getOrNull() ?: "?")
+        b.tvVersion.setOnClickListener { guard("检查更新") { checkAppUpdate(force = true) } }
         checkAppUpdate()
     }
 
@@ -158,6 +169,15 @@ class MainActivity : AppCompatActivity() {
             keystoreFile = ks
             val name = prefs.getString("ks_name", null) ?: ks.name
             b.tvKeystore.text = "$name · 已缓存"
+        }
+
+        // 上次选过的模块版本（文件还在就直接复用）
+        prefs.getString("module_version", null)?.takeIf { it.isNotBlank() }?.let { v ->
+            val f = ModuleRepository.localApk(moduleDir, v)
+            if (f.exists() && f.length() > 100_000) {
+                moduleApk = f
+                b.tvModule.text = "v$v · 已就绪"
+            }
         }
 
         // 上次选过的输出目录
@@ -229,14 +249,31 @@ class MainActivity : AppCompatActivity() {
 
     // ---------------- 自身更新 ----------------
 
-    private fun checkAppUpdate() {
+    private fun checkAppUpdate(force: Boolean = false) {
         lifecycleScope.launch {
-            val info = withContext(Dispatchers.IO) { UpdateChecker.latest() } ?: return@launch
             val current = runCatching {
                 packageManager.getPackageInfo(packageName, 0).versionName
             }.getOrNull() ?: "0"
-            if (!UpdateChecker.isNewer(info.version, current)) return@launch
-            if (prefs.getString("skip_version", null) == info.version) return@launch
+            b.tvVersion.text = "v$current"
+            if (force) toast("正在检查更新…")
+            val info = withContext(Dispatchers.IO) { UpdateChecker.latest() }
+            if (info == null) {
+                if (force) AlertDialog.Builder(this@MainActivity)
+                    .setTitle("检查更新失败")
+                    .setMessage("没连上 GitHub，稍后再试。当前版本 v$current。")
+                    .setPositiveButton("好", null)
+                    .show()
+                return@launch
+            }
+            if (!UpdateChecker.isNewer(info.version, current)) {
+                if (force) AlertDialog.Builder(this@MainActivity)
+                    .setTitle("已是最新版本")
+                    .setMessage("当前 v$current，远程最新 v${info.version}。")
+                    .setPositiveButton("好", null)
+                    .show()
+                return@launch
+            }
+            if (!force && prefs.getString("skip_version", null) == info.version) return@launch
 
             val notes = info.notes.ifBlank { "（这一版没有填写更新日志）" }
             runCatching {
@@ -296,40 +333,173 @@ class MainActivity : AppCompatActivity() {
 
     // ---------------- 模块 ----------------
 
-    private fun checkModule() {
+    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+
+    /** 点「BetterVia」不再直接拉最新版，而是列出可选版本让你挑。 */
+    private fun openModulePicker() {
         if (running) return
         running = true
         b.btnCheckModule.isEnabled = false
-        b.tvModule.text = "查询中…"
+        b.tvModule.text = "加载版本列表…"
 
         lifecycleScope.launch {
-            try {
-                val release = withContext(Dispatchers.IO) { ModuleRepository.fetchLatest() }
-                log("最新 BetterVia 版本：${release.version}（${release.apkName}，${release.size / 1024} KB）")
+            val res = withContext(Dispatchers.IO) { runCatching { ModuleRepository.fetchReleases(1) } }
+            running = false
+            b.btnCheckModule.isEnabled = true
 
-                val cached = ModuleRepository.localApk(moduleDir, release)
-                if (cached.exists() && cached.length() > 100_000) {
-                    moduleApk = cached
-                    b.tvModule.text = "${release.version} · 已缓存"
-                    log("复用已下载模块：${cached.absolutePath}")
-                } else {
-                    b.tvModule.text = "${release.version} · 下载中"
-                    val file = withContext(Dispatchers.IO) {
-                        ModuleRepository.download(release, moduleDir) { p ->
-                            runOnUiThread { b.tvModule.text = "${release.version} · $p%" }
+            val list = res.getOrNull()
+            if (list.isNullOrEmpty()) {
+                b.tvModule.text = "获取版本失败"
+                log("获取 BetterVia 版本列表失败：${res.exceptionOrNull()?.message}")
+                toast("拿不到版本列表，检查下网络")
+                return@launch
+            }
+            log("BetterVia 版本列表：本页 ${list.size} 个")
+            b.tvModule.text = "本页 ${list.size} 个可选版本"
+            showVersionPicker(list)
+        }
+    }
+
+    private fun showVersionPicker(first: List<ModuleRepository.VersionItem>) {
+        val ctx = this
+        val container = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(4), dp(4), dp(4), dp(4))
+        }
+        val scroller = ScrollView(ctx).apply { addView(container) }
+        val dialog = AlertDialog.Builder(ctx)
+            .setTitle("选择 BetterVia 版本")
+            .setView(scroller)
+            .setNegativeButton("关闭", null)
+            .create()
+
+        var page = 1
+        var more: TextView? = null
+
+        fun append(items: List<ModuleRepository.VersionItem>) {
+            for (item in items) container.addView(versionRow(item) { downloadModule(it) })
+        }
+
+        fun attachMore() {
+            more?.let { container.removeView(it) }
+            if (first.size < 100 && page == 1) return
+            val btn = TextView(ctx).apply {
+                text = "加载更多（第 ${page + 1} 页）"
+                gravity = Gravity.CENTER
+                textSize = 13f
+                setTextColor(getColor(R.color.nox_blue))
+                setPadding(dp(12), dp(14), dp(12), dp(14))
+            }
+            btn.setOnClickListener {
+                btn.isEnabled = false
+                btn.text = "加载中…"
+                val want = page + 1
+                lifecycleScope.launch {
+                    val r = withContext(Dispatchers.IO) {
+                        runCatching { ModuleRepository.fetchReleases(want) }
+                    }
+                    page = want
+                    val add = r.getOrNull().orEmpty()
+                    if (add.isEmpty()) {
+                        btn.text = "没有更多了"
+                    } else {
+                        append(add)
+                        log("加载第 $want 页：${add.size} 个版本")
+                        if (add.size < 100) {
+                            btn.text = "没有更多了"
+                        } else {
+                            btn.text = "加载更多（第 ${page + 1} 页）"
+                            btn.isEnabled = true
                         }
                     }
-                    moduleApk = file
-                    b.tvModule.text = "${release.version} · 已下载"
-                    log("模块已保存到私有目录：${file.absolutePath}")
                 }
-            } catch (e: Exception) {
-                b.tvModule.text = "检测失败"
-                log("检测失败：${e.message}")
-            } finally {
-                running = false
-                b.btnCheckModule.isEnabled = true
             }
+            container.addView(btn)
+            more = btn
+        }
+
+        append(first)
+        attachMore()
+        dialog.show()
+    }
+
+    private fun versionRow(item: ModuleRepository.VersionItem, onPick: (ModuleRepository.VersionItem) -> Unit): View {
+        val ctx = this
+        val wrap = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+
+        val head = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(12), dp(11), dp(12), dp(11))
+        }
+        val title = TextView(ctx).apply {
+            text = "v${item.version}"
+            textSize = 15f
+            setTextColor(getColor(R.color.nox_text))
+            setTypeface(typeface, Typeface.BOLD)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val meta = TextView(ctx).apply {
+            text = if (item.published.length >= 10) item.published.substring(0, 10) else item.tag
+            textSize = 12f
+            setTextColor(getColor(R.color.nox_sub))
+            setPadding(0, 0, dp(10), 0)
+        }
+        val pick = TextView(ctx).apply {
+            text = "下载"
+            textSize = 13f
+            setTextColor(getColor(R.color.nox_blue))
+            setPadding(dp(10), dp(6), dp(2), dp(6))
+            setOnClickListener { onPick(item) }
+        }
+        val notes = TextView(ctx).apply {
+            text = item.notes.ifBlank { "（这一版没有更新说明）" }
+            textSize = 12f
+            setTextColor(getColor(R.color.nox_sub))
+            setPadding(dp(12), 0, dp(12), dp(10))
+            visibility = View.GONE
+        }
+        head.setOnClickListener {
+            notes.visibility = if (notes.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+        }
+
+        head.addView(title)
+        head.addView(meta)
+        head.addView(pick)
+        wrap.addView(head)
+        wrap.addView(notes)
+        return wrap
+    }
+
+    private fun downloadModule(item: ModuleRepository.VersionItem) {
+        if (running) return
+        running = true
+        b.btnCheckModule.isEnabled = false
+        b.tvModule.text = "v${item.version} · 下载中"
+        log("选择 BetterVia ${item.version}：${item.apkName.ifBlank { "未知资产" }}")
+
+        lifecycleScope.launch {
+            val r = withContext(Dispatchers.IO) {
+                runCatching {
+                    ModuleRepository.download(item, moduleDir) { p ->
+                        runOnUiThread { b.tvModule.text = "v${item.version} · $p%" }
+                    }
+                }
+            }
+            running = false
+            b.btnCheckModule.isEnabled = true
+
+            val file = r.getOrNull()
+            if (file == null || file.length() < 100_000) {
+                b.tvModule.text = "下载失败"
+                log("模块下载失败：${r.exceptionOrNull()?.message}")
+                toast("下载失败，稍后再试")
+                return@launch
+            }
+            moduleApk = file
+            prefs.edit().putString("module_version", item.version).apply()
+            b.tvModule.text = "v${item.version} · 已就绪"
+            log("模块已保存到私有目录：${file.absolutePath}（${file.length() / 1024} KB）")
         }
     }
 
@@ -621,15 +791,16 @@ class MainActivity : AppCompatActivity() {
         } ?: (uri.lastPathSegment ?: "未知文件")
 
     private fun log(line: String) {
-        // 追加文本时保持用户当前阅读位置：只有原本就在底部时才跟随到最新一行
-        val v = b.tvLog
-        val oldY = v.scrollY
-        val atBottom = v.lineHeight <= 0 || oldY + v.height + 8 >= v.lineCount * v.lineHeight
-        v.append(if (v.text.isNullOrEmpty()) line else "\n$line")
-        if (v.lineHeight > 0) {
-            v.post {
-                if (atBottom) v.scrollTo(0, (v.lineCount * v.lineHeight).coerceAtLeast(0)) else v.scrollTo(0, oldY)
-            }
+        // 日志在整页的滚动容器里，追加后页面高度会变。这里记住当前位置再还原，
+        // 只有你本来就停在页面最底部时才继续跟随，不会被拽回去。
+        val sv = b.scroll
+        val oldY = sv.scrollY
+        val contentH = sv.getChildAt(0)?.height ?: 0
+        val atBottom = contentH <= 0 || oldY + sv.height + 8 >= contentH
+        b.tvLog.append(if (b.tvLog.text.isNullOrEmpty()) line else "\n$line")
+        sv.post {
+            val h = sv.getChildAt(0)?.height ?: 0
+            if (atBottom) sv.scrollTo(0, h) else sv.scrollTo(0, oldY.coerceAtMost(h))
         }
     }
 

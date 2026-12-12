@@ -1,5 +1,6 @@
 package com.bvp.patcher
 
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
@@ -7,123 +8,147 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * 负责"自动探测最新版 BetterVia 模块"并下载到应用私有目录。
+ * 负责"列出 BetterVia 模块的历史版本"并下载到应用私有目录。
  *
- * 主源：GitHub Releases 最新发行（tag 形如 20261129_2.4.0）
- * 备源：仓库根目录的 update.json（GitHub 被墙时可切换）
+ * 主源：GitHub Releases API（per_page=100，可分页）
+ * 备源：GitHub 网页（API 被限流或被墙时），只给最新一版
  */
 object ModuleRepository {
 
     private const val REPO = "JiGuroLGC/BetterVia"
     private const val UA = "BetterViaPatcher"
-    private const val API_LATEST = "https://api.github.com/repos/$REPO/releases/latest"
+    private const val API = "https://api.github.com/repos/$REPO/releases"
 
-    data class Release(
+    /** 一个可选版本。 */
+    data class VersionItem(
+        val tag: String,
         val version: String,
+        val notes: String,
         val apkUrl: String,
         val apkName: String,
-        val size: Long
+        val size: Long,
+        val published: String
     )
 
-    /** 阻塞调用，务必放在 IO 线程。API 失败（限流/被墙）时退回网页解析。 */
-    fun fetchLatest(): Release {
-        val byApi = runCatching { fetchByApi() }.getOrNull()
-        if (byApi != null) return byApi
-        return fetchByWeb()
+    /** 兼容旧调用：只要最新一版。 */
+    fun fetchLatest(): VersionItem = fetchReleases(1).firstOrNull()
+        ?: throw IllegalStateException("该仓库还没有发行版本")
+
+    /**
+     * 拉取一页版本（每页最多 100 个）。
+     * 阻塞调用，务必放在 IO 线程。API 失败时退回网页解析（只有第一页）。
+     */
+    fun fetchReleases(page: Int, perPage: Int = 100): List<VersionItem> {
+        val byApi = runCatching { fetchByApi(page, perPage) }.getOrNull()
+        if (!byApi.isNullOrEmpty()) return byApi
+        if (page > 1) return emptyList()
+        return listOf(fetchByWeb())
+    }
+
+    private fun fetchByApi(page: Int, perPage: Int): List<VersionItem> {
+        val body = getText("$API?per_page=$perPage&page=$page", mapOf("Accept" to "application/vnd.github+json"))
+        val arr = JSONArray(body)
+        val list = ArrayList<VersionItem>(arr.length())
+        for (i in 0 until arr.length()) {
+            val item = parse(arr.getJSONObject(i)) ?: continue
+            list.add(item)
+        }
+        if (list.isEmpty()) throw IllegalStateException("这一页没有可用版本")
+        return list
+    }
+
+    private fun parse(json: JSONObject): VersionItem? {
+        val tag = json.optString("tag_name").ifBlank { return null }
+        // tag 20261129_2.4.0 -> 2.4.0
+        val version = tag.substringAfterLast('_', tag).trim().ifEmpty { tag }
+        val assets = json.optJSONArray("assets") ?: return null
+        for (i in 0 until assets.length()) {
+            val a = assets.getJSONObject(i)
+            val name = a.optString("name")
+            if (name.endsWith(".apk", ignoreCase = true)) {
+                return VersionItem(
+                    tag = tag,
+                    version = version,
+                    notes = json.optString("body").trim(),
+                    apkUrl = a.optString("browser_download_url"),
+                    apkName = name,
+                    size = a.optLong("size"),
+                    published = json.optString("published_at")
+                )
+            }
+        }
+        return null
     }
 
     /** 网页兜底：从 releases/latest 的跳转地址拿到 tag，再解析资产列表页。 */
-    private fun fetchByWeb(): Release {
-        val latest = (URL("https://github.com/$REPO/releases/latest").openConnection() as HttpURLConnection).apply {
+    private fun fetchByWeb(): VersionItem {
+        val conn = (URL("https://github.com/$REPO/releases/latest").openConnection() as HttpURLConnection).apply {
             connectTimeout = 15_000
             readTimeout = 20_000
             instanceFollowRedirects = false
             setRequestProperty("User-Agent", UA)
         }
-        val location = latest.headerFields["Location"]?.firstOrNull()
-            ?: latest.getHeaderField("Location")
+        val location = conn.headerFields["Location"]?.firstOrNull()
+            ?: conn.getHeaderField("Location")
             ?: throw IllegalStateException("拿不到最新版本跳转地址")
-        latest.disconnect()
+        conn.disconnect()
         val tag = location.trimEnd('/').substringAfterLast("/tag/", "")
         if (tag.isBlank()) throw IllegalStateException("最新版本标签解析失败：$location")
         val version = tag.substringAfterLast('_', tag).trim().ifEmpty { tag }
 
-        val page = (URL("https://github.com/$REPO/releases/expanded_assets/$tag").openConnection() as HttpURLConnection).apply {
-            connectTimeout = 15_000
-            readTimeout = 20_000
-            setRequestProperty("User-Agent", UA)
-        }
-        val html = try {
-            page.inputStream.bufferedReader().use { it.readText() }
-        } finally {
-            page.disconnect()
-        }
+        val html = getText("https://github.com/$REPO/releases/expanded_assets/$tag")
         val m = Regex("href=\"([^\"]+\\.apk)\"").find(html)
             ?: throw IllegalStateException("资产列表里没找到 apk")
         val href = m.groupValues[1]
         val url = if (href.startsWith("http")) href else "https://github.com$href"
-        val name = url.substringAfterLast('/')
-        return Release(version = version, apkUrl = url, apkName = name, size = 0)
+        return VersionItem(
+            tag = tag,
+            version = version,
+            notes = "",
+            apkUrl = url,
+            apkName = url.substringAfterLast('/'),
+            size = 0,
+            published = ""
+        )
     }
 
-    private fun fetchByApi(): Release {
-        val conn = (URL(API_LATEST).openConnection() as HttpURLConnection).apply {
+    private fun getText(url: String, headers: Map<String, String> = emptyMap()): String {
+        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
             connectTimeout = 15_000
-            readTimeout = 20_000
-            setRequestProperty("Accept", "application/vnd.github+json")
-            setRequestProperty("User-Agent", "BetterViaPatcher")
+            readTimeout = 25_000
+            instanceFollowRedirects = true
+            setRequestProperty("User-Agent", UA)
+            headers.forEach { (k, v) -> setRequestProperty(k, v) }
         }
-        val body = try {
+        return try {
+            val code = conn.responseCode
+            if (code !in 200..299) throw IllegalStateException("HTTP $code")
             conn.inputStream.bufferedReader().use { it.readText() }
-        } catch (e: Exception) {
-            throw IllegalStateException("请求 GitHub 失败：${e.message}")
         } finally {
             conn.disconnect()
         }
-
-        val json = JSONObject(body)
-        val tag = json.optString("tag_name")
-        // tag 20261129_2.4.0 -> 2.4.0
-        val version = tag.substringAfterLast('_', tag).trim().ifEmpty { tag }
-        val assets = json.optJSONArray("assets")
-            ?: throw IllegalStateException("该发行没有 assets")
-
-        for (i in 0 until assets.length()) {
-            val a = assets.getJSONObject(i)
-            val name = a.optString("name")
-            if (name.endsWith(".apk", ignoreCase = true)) {
-                return Release(
-                    version = version,
-                    apkUrl = a.optString("browser_download_url"),
-                    apkName = name,
-                    size = a.optLong("size")
-                )
-            }
-        }
-        throw IllegalStateException("该发行里没有找到 .apk 资源")
     }
 
     /** 已下载过就直接复用。 */
-    fun localApk(dir: File, release: Release): File =
-        File(dir, "BetterVia_${release.version}.apk")
+    fun localApk(dir: File, version: String): File = File(dir, "BetterVia_$version.apk")
 
     /** 阻塞调用，务必放在 IO 线程。 */
-    fun download(release: Release, dir: File, onProgress: (Int) -> Unit): File {
+    fun download(item: VersionItem, dir: File, onProgress: (Int) -> Unit): File {
         dir.mkdirs()
-        val target = localApk(dir, release)
+        val target = localApk(dir, item.version)
         if (target.exists() && target.length() > 100_000) {
             onProgress(100)
             return target
         }
 
         val tmp = File(dir, "${target.name}.part")
-        val conn = (URL(release.apkUrl).openConnection() as HttpURLConnection).apply {
+        val conn = (URL(item.apkUrl).openConnection() as HttpURLConnection).apply {
             connectTimeout = 15_000
             readTimeout = 60_000
             instanceFollowRedirects = true
-            setRequestProperty("User-Agent", "BetterViaPatcher")
+            setRequestProperty("User-Agent", UA)
         }
-        val total = conn.contentLengthLong.takeIf { it > 0 } ?: release.size.takeIf { it > 0 } ?: 0L
+        val total = conn.contentLengthLong.takeIf { it > 0 } ?: item.size.takeIf { it > 0 } ?: 0L
         conn.inputStream.use { input ->
             FileOutputStream(tmp).use { output ->
                 val buf = ByteArray(64 * 1024)
