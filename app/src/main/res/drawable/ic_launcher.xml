@@ -4,12 +4,12 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- MIUI 蓝圆底 -->
+    <!-- 强调色圆底 -->
     <path
-        android:fillColor="#3482FF"
+        android:fillColor="#6C8CFF"
         android:pathData="M54,4A50,50 0 1,0 54,104A50,50 0 1,0 54,4Z" />
-    <!-- 白色闪电（Shizuku / 注入 的暗示） -->
+    <!-- 深色闪电 -->
     <path
-        android:fillColor="#FFFFFF"
+        android:fillColor="#0A0C10"
         android:pathData="M59,26L38,58h13l-3,24 22,-33H56z" />
 </vector>

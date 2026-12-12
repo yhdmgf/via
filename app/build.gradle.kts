@@ -11,12 +11,24 @@ android {
         applicationId = "com.bvp.patcher"
         minSdk = 28
         targetSdk = 34
-        versionCode = 5
-        versionName = "2.4"
+        versionCode = 7
+        versionName = "2.6"
     }
 
     buildFeatures {
         viewBinding = true
+    }
+
+    buildTypes {
+        release {
+            // R8：裁剪 + 混淆 + 优化（规则见 proguard-rules.pro）
+            isMinifyEnabled = true
+            isShrinkResources = false   // 资源都很小，且动态取用，先不精简
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
+        }
     }
 
     compileOptions {

@@ -1,43 +1,56 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Nox / HyperOS 风格色板 -->
-    <color name="nox_bg">#F5F5F6</color>
-    <color name="nox_card">#FFFFFF</color>
-    <color name="nox_blue">#3482FF</color>
-    <color name="nox_blue_dark">#2C6FE0</color>
-    <color name="nox_blue_container">#E8F1FF</color>
-    <color name="nox_text">#111111</color>
-    <color name="nox_sub">#9A9A9E</color>
-    <color name="nox_line">#ECECEE</color>
-    <color name="nox_capsule">#F0F0F2</color>
-    <color name="nox_log_bg">#F6F6F8</color>
-    <color name="nox_log_text">#44484D</color>
-    <color name="nox_green">#00B34A</color>
-    <color name="nox_orange">#FF8A00</color>
-    <color name="nox_purple">#8B5CF6</color>
-    <color name="nox_red">#E54545</color>
+    <!-- ============ 设计基调：深色「控制台」 ============
+         墨黑底 + 一层抬起的卡片 + 极细描边 + 单一冷蓝强调色。
+         全局只有一套强调色，状态色只用于成功/警告/错误。 -->
+    <color name="bvp_bg">#0A0C10</color>
+    <color name="bvp_surface">#12161D</color>
+    <color name="bvp_surface2">#171C25</color>
+    <color name="bvp_stroke">#1E2530</color>
+    <color name="bvp_stroke_strong">#2A3442</color>
 
-    <!-- 兼容旧引用 -->
-    <color name="kz_bg">@color/nox_bg</color>
-    <color name="kz_surface">@color/nox_card</color>
-    <color name="kz_primary">@color/nox_blue</color>
-    <color name="kz_primary_dark">@color/nox_blue_dark</color>
-    <color name="kz_chip">@color/nox_blue_container</color>
-    <color name="kz_field">@color/nox_capsule</color>
-    <color name="kz_divider">@color/nox_line</color>
-    <color name="kz_text">@color/nox_text</color>
-    <color name="kz_text_sub">@color/nox_sub</color>
-    <color name="kz_log_bg">@color/nox_log_bg</color>
-    <color name="kz_log_text">@color/nox_log_text</color>
-    <color name="bvp_bg">@color/nox_bg</color>
-    <color name="bvp_card">@color/nox_card</color>
-    <color name="bvp_stroke">@color/nox_line</color>
-    <color name="bvp_text">@color/nox_text</color>
-    <color name="bvp_text_sub">@color/nox_sub</color>
-    <color name="bvp_primary">@color/nox_blue</color>
-    <color name="bvp_primary_dark">@color/nox_blue_dark</color>
-    <color name="bvp_accent">@color/nox_blue_container</color>
-    <color name="bvp_log_bg">@color/nox_log_bg</color>
-    <color name="bvp_log_text">@color/nox_log_text</color>
-    <color name="bvp_success">@color/nox_green</color>
+    <color name="bvp_text">#E9EEF6</color>
+    <color name="bvp_text_sub">#8A94A6</color>
+    <color name="bvp_text_muted">#5F6A7C</color>
+
+    <color name="bvp_accent">#6C8CFF</color>
+    <color name="bvp_accent_dim">#182136</color>
+    <color name="bvp_on_accent">#0A0C10</color>
+
+    <color name="bvp_green">#3DDC97</color>
+    <color name="bvp_orange">#FFB020</color>
+    <color name="bvp_red">#FF6B6B</color>
+    <color name="bvp_purple">#A78BFA</color>
+
+    <color name="bvp_log_bg">#0C1016</color>
+    <color name="bvp_log_text">#9FB0C4</color>
+
+    <!-- ============ 兼容旧命名（引导页等仍在使用） ============ -->
+    <color name="nox_bg">@color/bvp_bg</color>
+    <color name="nox_card">@color/bvp_surface</color>
+    <color name="nox_blue">@color/bvp_accent</color>
+    <color name="nox_blue_dark">@color/bvp_accent</color>
+    <color name="nox_blue_container">@color/bvp_accent_dim</color>
+    <color name="nox_text">@color/bvp_text</color>
+    <color name="nox_sub">@color/bvp_text_sub</color>
+    <color name="nox_line">@color/bvp_stroke</color>
+    <color name="nox_capsule">@color/bvp_surface2</color>
+    <color name="nox_log_bg">@color/bvp_log_bg</color>
+    <color name="nox_log_text">@color/bvp_log_text</color>
+    <color name="nox_green">@color/bvp_green</color>
+    <color name="nox_orange">@color/bvp_orange</color>
+    <color name="nox_purple">@color/bvp_purple</color>
+    <color name="nox_red">@color/bvp_red</color>
+
+    <color name="kz_bg">@color/bvp_bg</color>
+    <color name="kz_surface">@color/bvp_surface</color>
+    <color name="kz_primary">@color/bvp_accent</color>
+    <color name="kz_primary_dark">@color/bvp_accent</color>
+    <color name="kz_chip">@color/bvp_accent_dim</color>
+    <color name="kz_field">@color/bvp_surface2</color>
+    <color name="kz_divider">@color/bvp_stroke</color>
+    <color name="kz_text">@color/bvp_text</color>
+    <color name="kz_text_sub">@color/bvp_text_sub</color>
+    <color name="kz_log_bg">@color/bvp_log_bg</color>
+    <color name="kz_log_text">@color/bvp_log_text</color>
 </resources>

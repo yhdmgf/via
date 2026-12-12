@@ -377,7 +377,13 @@ class MainActivity : AppCompatActivity() {
         var more: TextView? = null
 
         fun append(items: List<ModuleRepository.VersionItem>) {
-            for (item in items) container.addView(versionRow(item) { downloadModule(it) })
+            for (item in items) container.addView(
+                versionRow(item) { picked ->
+                    // 选完立刻关掉弹窗，否则看着像没反应
+                    dialog.dismiss()
+                    downloadModule(picked)
+                }
+            )
         }
 
         fun attachMore() {
