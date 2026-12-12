@@ -25,6 +25,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var b: ActivityMainBinding
 
     private var viaApk: File? = null
+    private var viaPkg: String? = null
     private var keystoreFile: File? = null
     private var moduleApk: File? = null
     private var outputApk: File? = null
@@ -55,8 +56,14 @@ class MainActivity : AppCompatActivity() {
                 return@registerForActivityResult
             }
             viaApk = file
-            b.tvVia.text = "${displayName(uri)} · ${file.length() / 1024} KB"
-            log("已选择 Via：${displayName(uri)}")
+            viaPkg = runCatching {
+                packageManager.getPackageArchiveInfo(file.absolutePath, 0)?.packageName
+            }.getOrNull()
+            val name = displayName(uri)
+            b.tvVia.text = "$name · ${file.length() / 1024} KB" +
+                (viaPkg?.let { " · $it" } ?: "")
+            log("已选择 Via：$name${viaPkg?.let { "（包名 $it）" } ?: ""}")
+            viaPkg?.let { b.layoutPackage.hint = "留空则保持 $it" }
         }
 
     private val pickKeystore =
@@ -140,6 +147,7 @@ class MainActivity : AppCompatActivity() {
         b.etStorePass.setText(prefs.getString("store_pass", ""))
         b.etAlias.setText(prefs.getString("alias", ""))
         b.etKeyPass.setText(prefs.getString("key_pass", ""))
+        b.etPackage.setText(prefs.getString("pkg", ""))
 
         // 上次选过的签名文件（已经复制到私有目录，直接复用）
         val ks = File(filesDir, "custom.jks")
@@ -169,12 +177,14 @@ class MainActivity : AppCompatActivity() {
                     .putString("store_pass", b.etStorePass.text.toString())
                     .putString("alias", b.etAlias.text.toString())
                     .putString("key_pass", b.etKeyPass.text.toString())
+                    .putString("pkg", b.etPackage.text.toString())
                     .apply()
             }
         }
         b.etStorePass.addTextChangedListener(saver)
         b.etAlias.addTextChangedListener(saver)
         b.etKeyPass.addTextChangedListener(saver)
+        b.etPackage.addTextChangedListener(saver)
         b.switchDefaultSign.setOnCheckedChangeListener { _, isDefault ->
             b.layoutCustomSign.visibility = if (isDefault) android.view.View.GONE else android.view.View.VISIBLE
             prefs.edit().putBoolean("use_default_sign", isDefault).apply()
@@ -263,10 +273,37 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        // 包名（可选）：填了就改成共存版
+        val wantPkg = b.etPackage.text.toString().trim()
+        val originalPkg = viaPkg ?: runCatching {
+            packageManager.getPackageArchiveInfo(src.absolutePath, 0)?.packageName
+        }.getOrNull()
+        var input = src
+        if (wantPkg.isNotEmpty() && wantPkg != originalPkg) {
+            if (!Regex("^[a-zA-Z][a-zA-Z0-9_]*(\\.[a-zA-Z][a-zA-Z0-9_]*)+$").matches(wantPkg)) {
+                toast("包名格式不对，例如 mark.via.pro")
+                return
+            }
+            if (wantPkg == "mark.via") {
+                toast("这个包名就是原包名")
+                return
+            }
+            val renamed = ManifestRenamer.rename(src, wantPkg, File(workDir, "via-renamed.apk")) { log(it) }
+            if (renamed == null) {
+                toast("改包名失败，已按原包名继续")
+                log("改包名失败，已按原包名继续")
+            } else {
+                input = renamed
+                viaPkg = wantPkg
+            }
+        } else if (wantPkg.isNotEmpty() && wantPkg == originalPkg) {
+            log("包名与原包名相同，不做改写")
+        }
+
         running = true
         b.btnPatch.isEnabled = false
         b.btnInstall.visibility = android.view.View.GONE
-        log("开始集成：${src.name} + ${module.name}")
+        log("开始集成：${input.name} + ${module.name}")
         log("系统默认 KeyStore 类型：${runCatching { java.security.KeyStore.getDefaultType() }.getOrDefault("未知")}")
 
         // LSPatch 打补丁时要按 abi 从 assets/lspatch/so 读 liblspatch.so，缺了会在 "Adding native lib" 处崩
@@ -298,7 +335,7 @@ class MainActivity : AppCompatActivity() {
                         log("—— 用 $label 签名 ——")
                         result = withContext(Dispatchers.IO) {
                             PatchEngine({ line -> runOnUiThread { log(line) } })
-                                .patch(src, module, outDir, spec)
+                                .patch(input, module, outDir, spec)
                         }
                         break
                     } catch (t: Throwable) {
