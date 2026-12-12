@@ -1,8 +1,9 @@
 name: Release APK
 
 # 构建完成后自动签名并发布 Release。
-# 签名用的是仓库里固定的 sign_cert.der / sign_key.pk8，
-# 因此每次发布的包签名一致，可以直接覆盖安装，不用再卸载旧版。
+# 签名材料（sign_cert.der / sign_key.pk8）不再入库，改由 Actions Secrets 注入：
+#   SIGN_KEY_PK8_B64 / SIGN_CERT_DER_B64
+# 每次用的都是同一套密钥，所以发布的包签名一致，可以直接覆盖安装。
 
 on:
   workflow_dispatch:
@@ -20,6 +21,16 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Restore signing material from secrets
+        env:
+          KEY_B64: ${{ secrets.SIGN_KEY_PK8_B64 }}
+          CERT_B64: ${{ secrets.SIGN_CERT_DER_B64 }}
+        run: |
+          mkdir -p app/src/main/assets
+          echo "$KEY_B64" | base64 -d > app/src/main/assets/sign_key.pk8
+          echo "$CERT_B64" | base64 -d > app/src/main/assets/sign_cert.der
+          ls -l app/src/main/assets/sign_key.pk8 app/src/main/assets/sign_cert.der
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4

@@ -13,6 +13,16 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Restore signing material from secrets
+        env:
+          KEY_B64: ${{ secrets.SIGN_KEY_PK8_B64 }}
+          CERT_B64: ${{ secrets.SIGN_CERT_DER_B64 }}
+        run: |
+          mkdir -p app/src/main/assets
+          echo "$KEY_B64" | base64 -d > app/src/main/assets/sign_key.pk8
+          echo "$CERT_B64" | base64 -d > app/src/main/assets/sign_cert.der
+          ls -l app/src/main/assets/sign_key.pk8 app/src/main/assets/sign_cert.der
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:

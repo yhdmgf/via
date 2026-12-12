@@ -9,3 +9,6 @@
 .externalNativeBuild
 .cxx
 local.properties
+# 签名材料由 CI 从 Secrets 注入，不入库
+app/src/main/assets/sign_key.pk8
+app/src/main/assets/sign_cert.der
