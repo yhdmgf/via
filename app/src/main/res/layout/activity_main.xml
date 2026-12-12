@@ -84,7 +84,15 @@
 
                 <LinearLayout
                     android:id="@+id/btnCheckModule"
-                    style="@style/BVP.Row">
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:paddingStart="16dp"
+                    android:paddingEnd="12dp"
+                    android:paddingTop="14dp"
+                    android:paddingBottom="14dp"
+                    android:minHeight="56dp"
+                    android:clickable="true"
+                    android:focusable="true">
 
                     <ImageView
                         android:layout_width="24dp"
@@ -126,7 +134,15 @@
 
                 <LinearLayout
                     android:id="@+id/btnPickVia"
-                    style="@style/BVP.Row">
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:paddingStart="16dp"
+                    android:paddingEnd="12dp"
+                    android:paddingTop="14dp"
+                    android:paddingBottom="14dp"
+                    android:minHeight="56dp"
+                    android:clickable="true"
+                    android:focusable="true">
 
                     <ImageView
                         android:layout_width="24dp"
@@ -181,7 +197,15 @@
                 android:orientation="vertical">
 
                 <LinearLayout
-                    style="@style/BVP.Row"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:paddingStart="16dp"
+                    android:paddingEnd="12dp"
+                    android:paddingTop="14dp"
+                    android:paddingBottom="14dp"
+                    android:minHeight="56dp"
+                    android:clickable="true"
+                    android:focusable="true"
                     android:clickable="false"
                     android:focusable="false">
 
@@ -236,7 +260,15 @@
 
                     <LinearLayout
                         android:id="@+id/btnPickKeystore"
-                        style="@style/BVP.Row">
+                        android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:paddingStart="16dp"
+                    android:paddingEnd="12dp"
+                    android:paddingTop="14dp"
+                    android:paddingBottom="14dp"
+                    android:minHeight="56dp"
+                    android:clickable="true"
+                    android:focusable="true">
 
                         <ImageView
                             android:layout_width="24dp"
@@ -341,7 +373,15 @@
 
                 <LinearLayout
                     android:id="@+id/btnPickOut"
-                    style="@style/BVP.Row">
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:paddingStart="16dp"
+                    android:paddingEnd="12dp"
+                    android:paddingTop="14dp"
+                    android:paddingBottom="14dp"
+                    android:minHeight="56dp"
+                    android:clickable="true"
+                    android:focusable="true">
 
                     <ImageView
                         android:layout_width="24dp"

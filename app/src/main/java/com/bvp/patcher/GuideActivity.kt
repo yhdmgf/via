@@ -28,8 +28,13 @@ class GuideActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        b = ActivityGuideBinding.inflate(layoutInflater)
-        setContentView(b.root)
+        try {
+            b = ActivityGuideBinding.inflate(layoutInflater)
+            setContentView(b.root)
+        } catch (t: Throwable) {
+            CrashScreen.show(this, "引导页布局加载失败", t)
+            return
+        }
 
         runCatching { Shizuku.addRequestPermissionResultListener(permissionListener) }
 

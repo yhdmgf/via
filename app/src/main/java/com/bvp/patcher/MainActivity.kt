@@ -75,8 +75,19 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        b = ActivityMainBinding.inflate(layoutInflater)
-        setContentView(b.root)
+        try {
+            b = ActivityMainBinding.inflate(layoutInflater)
+            setContentView(b.root)
+        } catch (t: Throwable) {
+            CrashScreen.show(this, "主界面布局加载失败", t)
+            return
+        }
+
+        // 上次如果崩过，把堆栈直接贴到日志里
+        App.readLastCrash(this)?.let {
+            log("上次启动崩溃记录：\n$it")
+            App.clearLastCrash(this)
+        }
 
         b.btnPickVia.setOnClickListener {
             pickVia.launch(arrayOf("application/vnd.android.package-archive", "*/*"))
