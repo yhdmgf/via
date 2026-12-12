@@ -83,6 +83,8 @@
                 android:orientation="vertical">
 
                 <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
                     android:id="@+id/btnCheckModule"
                     android:orientation="horizontal"
                     android:gravity="center_vertical"
@@ -133,6 +135,8 @@
                     android:background="@color/nox_line" />
 
                 <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
                     android:id="@+id/btnPickVia"
                     android:orientation="horizontal"
                     android:gravity="center_vertical"
@@ -197,6 +201,8 @@
                 android:orientation="vertical">
 
                 <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
                     android:orientation="horizontal"
                     android:gravity="center_vertical"
                     android:paddingStart="16dp"
@@ -257,6 +263,8 @@
                         android:background="@color/nox_line" />
 
                     <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
                         android:id="@+id/btnPickKeystore"
                         android:orientation="horizontal"
                     android:gravity="center_vertical"
@@ -370,6 +378,8 @@
                     android:background="@color/nox_line" />
 
                 <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
                     android:id="@+id/btnPickOut"
                     android:orientation="horizontal"
                     android:gravity="center_vertical"
