@@ -204,8 +204,6 @@
                     android:paddingTop="14dp"
                     android:paddingBottom="14dp"
                     android:minHeight="56dp"
-                    android:clickable="true"
-                    android:focusable="true"
                     android:clickable="false"
                     android:focusable="false">
 
