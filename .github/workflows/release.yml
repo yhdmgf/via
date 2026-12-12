@@ -5,11 +5,9 @@ name: Release APK
 #   SIGN_KEY_PK8_B64 / SIGN_CERT_DER_B64
 # 每次用的都是同一套密钥，所以发布的包签名一致，可以直接覆盖安装。
 
+# 只手动触发：不再每次 push / 打标签都构建
 on:
   workflow_dispatch:
-  push:
-    tags:
-      - 'v*'
 
 permissions:
   contents: write

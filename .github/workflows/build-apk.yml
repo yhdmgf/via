@@ -1,9 +1,8 @@
 name: Build APK
 
+# 只手动触发：不再每次 push 都构建
 on:
   workflow_dispatch:
-  push:
-    branches: [ main, master ]
 
 jobs:
   build:
