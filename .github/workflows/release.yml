@@ -1,0 +1,101 @@
+name: Release APK
+
+# 构建完成后自动签名并发布 Release。
+# 签名用的是仓库里固定的 sign_cert.der / sign_key.pk8，
+# 因此每次发布的包签名一致，可以直接覆盖安装，不用再卸载旧版。
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v3
+        with:
+          gradle-version: '8.7'
+
+      - name: Generate Gradle wrapper if missing
+        run: |
+          if [ ! -f gradlew ]; then gradle wrapper --gradle-version 8.7; fi
+          chmod +x gradlew
+
+      - name: Read version
+        id: ver
+        run: |
+          VER=$(grep -oP 'versionName\s*=\s*"\K[^"]+' app/build.gradle.kts | head -1)
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+          echo "tag=v$VER" >> "$GITHUB_OUTPUT"
+          echo "版本：$VER"
+
+      - name: Build release APK
+        run: ./gradlew assembleRelease --no-daemon --stacktrace
+
+      - name: Verify native libs packaged
+        run: |
+          APK=$(ls app/build/outputs/apk/release/*.apk | head -1)
+          echo "APK: $APK"
+          for abi in arm64-v8a armeabi-v7a x86 x86_64; do
+            unzip -l "$APK" | grep -q "assets/lspatch/so/$abi/liblspatch.so" \
+              || { echo "缺少 $abi 的 liblspatch.so"; exit 1; }
+          done
+          echo "native 库齐全"
+
+      - name: Align and sign with fixed key
+        run: |
+          set -e
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          echo "build-tools: $BT"
+          IN=$(ls app/build/outputs/apk/release/*.apk | head -1)
+          VER="${{ steps.ver.outputs.version }}"
+          OUT="BetterViaPatcher-v${VER}.apk"
+
+          "$BT/zipalign" -p -f 4 "$IN" aligned.apk
+
+          # 用仓库里固定的证书和私钥签名（与 App 内置测试签名同一套），
+          # 保证后续版本签名不变，可直接覆盖安装
+          "$BT/apksigner" sign \
+            --key app/src/main/assets/sign_key.pk8 \
+            --cert app/src/main/assets/sign_cert.der \
+            --v1-signing-enabled true \
+            --v2-signing-enabled true \
+            --out "$OUT" aligned.apk
+
+          "$BT/apksigner" verify --print-certs "$OUT"
+          ls -lh "$OUT"
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+          VER="${{ steps.ver.outputs.version }}"
+          TAG="${{ steps.ver.outputs.tag }}"
+          APK="BetterViaPatcher-v${VER}.apk"
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$APK" --clobber
+          else
+            gh release create "$TAG" "$APK" \
+              --title "BetterViaPatcher $VER" \
+              --notes "BetterViaPatcher $VER" \
+              --latest
+          fi
+          echo "发布完成：$TAG"
