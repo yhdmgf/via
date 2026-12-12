@@ -89,6 +89,8 @@ via/
 
 ## 许可证
 
+Copyright (C) 2026 yhdmgf
+
 本项目源码采用 [GNU General Public License v3.0](LICENSE)（GPL-3.0）。之所以换成 GPL-3.0，是因为集成本身依赖的 LSPatch 就是 GPL-3.0，协议保持一致才干净。
 
 Via 浏览器与 BetterVia 模块的版权归各自作者所有，本仓库不分发这两者的安装包。
