@@ -1,6 +1,7 @@
 package com.bvp.patcher
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.graphics.Color
 import android.graphics.Typeface
 import android.util.TypedValue
@@ -22,21 +23,48 @@ object CrashScreen {
         return sw.toString()
     }
 
-    fun show(activity: Activity, title: String, t: Throwable?) {
+    /** 弹出可滚动的报错窗，界面还在时优先用它，关掉就能继续操作。 */
+    fun showText(activity: Activity, title: String, body: String) {
         val density = activity.resources.displayMetrics.density
+        val tv = TextView(activity).apply {
+            text = body
+            setTextColor(Color.parseColor("#222222"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            typeface = Typeface.MONOSPACE
+            setTextIsSelectable(true)
+            setPadding((12 * density).toInt(), (8 * density).toInt(), (12 * density).toInt(), (8 * density).toInt())
+        }
+        val scroll = ScrollView(activity).apply { addView(tv) }
+        val ok = runCatching {
+            AlertDialog.Builder(activity)
+                .setTitle(title)
+                .setView(scroll)
+                .setPositiveButton("关闭") { d, _ -> d.dismiss() }
+                .show()
+        }
+        if (ok.isFailure) fullScreen(activity, title, body)
+    }
+
+    fun show(activity: Activity, title: String, t: Throwable?) {
+        showText(activity, title, buildString {
+            append(header(activity))
+            append("\n\n")
+            append(stackOf(t))
+        })
+    }
+
+    private fun header(activity: Activity): String {
         val version = runCatching {
             activity.packageManager.getPackageInfo(activity.packageName, 0).versionName
         }.getOrDefault("?")
-        val device = "Android ${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT}) · " +
+        return "Android ${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT}) · " +
             "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL} · v$version"
+    }
+
+    private fun fullScreen(activity: Activity, title: String, body: String) {
+        val density = activity.resources.displayMetrics.density
         val tv = TextView(activity).apply {
-            text = buildString {
-                append(title)
-                append("\n")
-                append(device)
-                append("\n\n")
-                append(stackOf(t))
-            }
+            text = "$title\n$body"
             setTextColor(Color.parseColor("#222222"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
             typeface = Typeface.MONOSPACE

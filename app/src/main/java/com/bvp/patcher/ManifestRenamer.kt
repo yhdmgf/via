@@ -34,7 +34,7 @@ object ManifestRenamer {
             log("改包名失败：apk 里没有 AndroidManifest.xml")
             return null
         }
-        val oldPkg = packageOf(manifestBytes)
+        val oldPkg = runCatching { packageOf(manifestBytes) }.getOrNull()
         if (oldPkg == null) {
             log("改包名失败：读不到原始 package 属性")
             return null

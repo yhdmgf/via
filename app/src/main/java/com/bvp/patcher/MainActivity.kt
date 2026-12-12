@@ -106,21 +106,22 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
-        // 上次如果崩过，把堆栈直接贴到日志里
+        // 上次如果崩过，把堆栈直接弹出来，别再让它石沉大海
         App.readLastCrash(this)?.let {
             log("上次启动崩溃记录：\n$it")
+            CrashScreen.showText(this, "上次启动崩溃了", it)
             App.clearLastCrash(this)
         }
 
         b.btnPickVia.setOnClickListener {
-            pickVia.launch(arrayOf("application/vnd.android.package-archive", "*/*"))
+            guard("选择 Via") { pickVia.launch(arrayOf("application/vnd.android.package-archive", "*/*")) }
         }
-        b.btnPickKeystore.setOnClickListener { pickKeystore.launch(arrayOf("*/*")) }
-        b.btnPickOut.setOnClickListener { pickOutDir.launch(null) }
-        b.btnCheckModule.setOnClickListener { checkModule() }
-        b.btnPatch.setOnClickListener { startPatch() }
-        b.btnShizuku.setOnClickListener { handleShizuku() }
-        b.btnInstall.setOnClickListener { installOutput() }
+        b.btnPickKeystore.setOnClickListener { guard("选择签名") { pickKeystore.launch(arrayOf("*/*")) } }
+        b.btnPickOut.setOnClickListener { guard("选择目录") { pickOutDir.launch(null) } }
+        b.btnCheckModule.setOnClickListener { guard("检测模块") { checkModule() } }
+        b.btnPatch.setOnClickListener { guard("开始集成") { startPatch() } }
+        b.btnShizuku.setOnClickListener { guard("Shizuku") { handleShizuku() } }
+        b.btnInstall.setOnClickListener { guard("安装") { installOutput() } }
         b.btnScrollLog.setOnClickListener {
             b.scroll.smoothScrollTo(0, b.cardLog.top)
         }
@@ -168,6 +169,16 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun saveFields() {
+        prefs.edit()
+            .putString("store_pass", b.etStorePass.text.toString())
+            .putString("alias", b.etAlias.text.toString())
+            .putString("key_pass", b.etKeyPass.text.toString())
+            .putString("pkg", b.etPackage.text.toString())
+            .putBoolean("use_default_sign", b.switchDefaultSign.isChecked)
+            .apply()
+    }
+
     private fun bindPrefSaving() {
         val saver = object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
@@ -191,9 +202,27 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    override fun onPause() {
+        runCatching { saveFields() }
+        super.onPause()
+    }
+
     override fun onDestroy() {
         runCatching { Shizuku.removeRequestPermissionResultListener(shizukuListener) }
         super.onDestroy()
+    }
+
+    /** 任何界面回调出错都别把进程带走：记日志 + 弹窗，界面还能继续用。 */
+    private inline fun guard(label: String, block: () -> Unit) {
+        try {
+            block()
+        } catch (t: Throwable) {
+            runCatching {
+                log("「$label」出错：${t.javaClass.name}: ${t.message}")
+                log(stackOf(t))
+                CrashScreen.show(this, "$label 出错", t)
+            }
+        }
     }
 
     // ---------------- 模块 ----------------
@@ -238,6 +267,18 @@ class MainActivity : AppCompatActivity() {
     // ---------------- 集成 ----------------
 
     private fun startPatch() {
+        try {
+            doStartPatch()
+        } catch (t: Throwable) {
+            running = false
+            b.btnPatch.isEnabled = true
+            log("开始集成时出错：${t.javaClass.name}: ${t.message}")
+            log(stackOf(t))
+            CrashScreen.show(this, "开始集成失败", t)
+        }
+    }
+
+    private fun doStartPatch() {
         if (running) return
         val src = viaApk
         if (src == null) {
