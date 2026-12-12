@@ -1,6 +1,8 @@
 package com.bvp.patcher
 
 import android.content.Intent
+import android.text.Editable
+import android.text.TextWatcher
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
@@ -9,6 +11,7 @@ import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.FileProvider
+import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.lifecycleScope
 import com.bvp.patcher.databinding.ActivityMainBinding
 import kotlinx.coroutines.Dispatchers
@@ -27,6 +30,8 @@ class MainActivity : AppCompatActivity() {
     private var outputApk: File? = null
     private var outTree: Uri? = null
     private var running = false
+
+    private val prefs by lazy { getSharedPreferences("bvp_prefs", MODE_PRIVATE) }
 
     private val moduleDir by lazy { File(filesDir, "modules").apply { mkdirs() } }
     private val outDir by lazy { File(filesDir, "output").apply { mkdirs() } }
@@ -57,20 +62,31 @@ class MainActivity : AppCompatActivity() {
     private val pickKeystore =
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
             if (uri == null) return@registerForActivityResult
-            val file = copyUriToFile(uri, File(workDir, "custom.jks"))
+            val file = copyUriToFile(uri, File(filesDir, "custom.jks"))
             if (file == null) {
                 toast("读取 keystore 失败")
                 return@registerForActivityResult
             }
             keystoreFile = file
-            b.tvKeystore.text = displayName(uri)
+            val name = displayName(uri)
+            b.tvKeystore.text = "$name · 已缓存"
+            prefs.edit().putString("ks_name", name).apply()
+            log("已选择签名文件：$name")
         }
 
     private val pickOutDir =
         registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri: Uri? ->
             if (uri == null) return@registerForActivityResult
+            runCatching {
+                contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                )
+            }
             outTree = uri
-            b.tvOut.text = "已自定义"
+            val dirName = DocumentFile.fromTreeUri(this, uri)?.name ?: "已自定义"
+            b.tvOut.text = "$dirName · 已缓存"
+            prefs.edit().putString("out_uri", uri.toString()).apply()
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -111,6 +127,58 @@ class MainActivity : AppCompatActivity() {
 
         runCatching { refreshShizukuState() }
             .onFailure { log("读取 Shizuku 状态失败：${it.javaClass.simpleName}: ${it.message}") }
+
+        restorePrefs()
+        bindPrefSaving()
+    }
+
+    // ---------------- 记住上次的选择 ----------------
+
+    private fun restorePrefs() {
+        // 签名方式 + 三个密钥相关字段
+        b.switchDefaultSign.isChecked = prefs.getBoolean("use_default_sign", true)
+        b.etStorePass.setText(prefs.getString("store_pass", ""))
+        b.etAlias.setText(prefs.getString("alias", ""))
+        b.etKeyPass.setText(prefs.getString("key_pass", ""))
+
+        // 上次选过的签名文件（已经复制到私有目录，直接复用）
+        val ks = File(filesDir, "custom.jks")
+        if (ks.exists() && ks.length() > 0) {
+            keystoreFile = ks
+            val name = prefs.getString("ks_name", null) ?: ks.name
+            b.tvKeystore.text = "$name · 已缓存"
+        }
+
+        // 上次选过的输出目录
+        val out = prefs.getString("out_uri", null)
+        if (!out.isNullOrBlank()) {
+            val uri = runCatching { Uri.parse(out) }.getOrNull()
+            if (uri != null) {
+                outTree = uri
+                b.tvOut.text = "${DocumentFile.fromTreeUri(this, uri)?.name ?: "已自定义"} · 已缓存"
+            }
+        }
+    }
+
+    private fun bindPrefSaving() {
+        val saver = object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun afterTextChanged(s: Editable?) {
+                prefs.edit()
+                    .putString("store_pass", b.etStorePass.text.toString())
+                    .putString("alias", b.etAlias.text.toString())
+                    .putString("key_pass", b.etKeyPass.text.toString())
+                    .apply()
+            }
+        }
+        b.etStorePass.addTextChangedListener(saver)
+        b.etAlias.addTextChangedListener(saver)
+        b.etKeyPass.addTextChangedListener(saver)
+        b.switchDefaultSign.setOnCheckedChangeListener { _, isDefault ->
+            b.layoutCustomSign.visibility = if (isDefault) android.view.View.GONE else android.view.View.VISIBLE
+            prefs.edit().putBoolean("use_default_sign", isDefault).apply()
+        }
     }
 
     override fun onDestroy() {
@@ -185,10 +253,10 @@ class MainActivity : AppCompatActivity() {
             val keyPass = b.etKeyPass.text.toString().ifBlank { "123456" }
             val converted = KeystoreFactory.fromUserFile(
                 ks, storePass, alias, keyPass, File(filesDir, "custom-sign.keystore")
-            )
+            ) { detail -> runOnUiThread { log("  $detail") } }
             if (converted == null) {
-                log("该 keystore 无法转换为系统可读格式，按原样尝试")
-                KeystoreSpec(path = ks.absolutePath, storePass = storePass, alias = alias, keyPass = keyPass)
+                log("这个签名文件安卓端读不出来（多为 BKS v2 或老式 JKS），改用内置测试签名")
+                null
             } else {
                 log("自定义签名已转换：${converted.path}")
                 converted

@@ -17,6 +17,10 @@ import java.security.spec.PKCS8EncodedKeySpec
  *
  * 这里用内置的证书 + 私钥，在设备上现场写出一份 BKS v1，
  * 写完立刻用系统默认类型复读一遍做自检，只有能读出来的才交给 LSPatch。
+ *
+ * 用户自选的 keystore 同理：先尽量把它读出来，再转写成 BKS v1。
+ * 安卓端能读的只有 PKCS12 和 BKS v1；BKS v2 / 老式 JKS 读不出来时，
+ * 把每一类型的失败原因回传给界面，方便判断文件到底是什么格式。
  */
 object KeystoreFactory {
 
@@ -32,39 +36,80 @@ object KeystoreFactory {
         writeReadable(key, arrayOf(cert), DEMO_ALIAS, DEMO_PASS, outFile)
     }.getOrNull()
 
-    /** 用户自选的 keystore（p12/jks/bks 都试一遍）转成系统可读格式。 */
+    /** 用户自选的 keystore（p12 / jks / bks 都试一遍）转成系统可读格式。 */
     fun fromUserFile(
         src: File,
         storePass: String,
         alias: String,
         keyPass: String,
-        outFile: File
+        outFile: File,
+        onDetail: (String) -> Unit = {}
     ): KeystoreSpec? {
-        val pair = readAny(src, storePass, alias, keyPass) ?: return null
-        return writeReadable(pair.first, pair.second, if (alias.isBlank()) DEMO_ALIAS else alias, keyPass, outFile)
+        onDetail("keystore 格式探测：${describeHeader(src)}")
+        val pair = readAny(src, storePass, keyPass, alias, onDetail) ?: return null
+        val useAlias = if (alias.isBlank()) DEMO_ALIAS else alias
+        val usePass = keyPass.ifBlank { storePass }
+        return writeReadable(pair.first, pair.second, useAlias, usePass, outFile)
+            ?: run {
+                onDetail("转换失败：私钥/证书无法写成系统可读的 BKS v1")
+                null
+            }
     }
+
+    /** 文件头识别，纯提示用途。 */
+    private fun describeHeader(src: File): String = runCatching {
+        val head = ByteArray(12)
+        val n = src.inputStream().use { it.read(head) }
+        if (n < 8) return@runCatching "文件过小（$n 字节）"
+        val magic = (0..3).joinToString("") { "%02x".format(head[it]) }
+        val ver = ((head[4].toInt() and 0xff) shl 24) or ((head[5].toInt() and 0xff) shl 16) or
+            ((head[6].toInt() and 0xff) shl 8) or (head[7].toInt() and 0xff)
+        when (magic) {
+            "feedfeed" -> "magic=feedfeed 版本=$ver（feedfeed+v1 是 BKS v1，版本 2 通常是 BKS v2 或 JKS v2）"
+            "3082", "3081", "3080" -> "DER/ASN.1 结构，常见于 PKCS12（.p12/.pfx）"
+            else -> "magic=$magic 版本=$ver"
+        }
+    }.getOrElse { "读取文件头失败：${it.message}" }
 
     private fun readAny(
         src: File,
         storePass: String,
+        keyPass: String,
         alias: String,
-        keyPass: String
+        onDetail: (String) -> Unit
     ): Pair<PrivateKey, Array<Certificate>>? {
-        for (type in listOf("PKCS12", "JKS", "BKS-V1", "BKS")) {
-            val result = runCatching {
-                val ks = KeyStore.getInstance(type)
-                src.inputStream().use { ks.load(it, storePass.toCharArray()) }
-                val a = when {
-                    alias.isNotBlank() && ks.containsAlias(alias) -> alias
-                    else -> ks.aliases().toList().firstOrNull() ?: return@runCatching null
+        val types = listOf("PKCS12", "BKS-V1", "BKS", "BKS-V2", "JKS", "UBER")
+        val passes = listOf(storePass, storePass.ifBlank { DEMO_PASS }, keyPass).distinct()
+        for (type in types) {
+            val available = runCatching { KeyStore.getInstance(type) }.isSuccess
+            if (!available) {
+                onDetail("$type：本机不支持该 keystore 类型")
+                continue
+            }
+            for (pass in passes) {
+                val attempt = runCatching {
+                    val ks = KeyStore.getInstance(type)
+                    src.inputStream().use { ks.load(it, pass.toCharArray()) }
+                    val a = when {
+                        alias.isNotBlank() && ks.containsAlias(alias) -> alias
+                        else -> ks.aliases().toList().firstOrNull()
+                    } ?: throw IllegalStateException("库是空的，没有条目")
+                    val key = (ks.getKey(a, pass.toCharArray()) ?: ks.getKey(a, keyPass.ifBlank { pass }.toCharArray()))
+                        as? PrivateKey ?: throw IllegalStateException("条目 $a 不是私钥条目")
+                    val chain = ks.getCertificateChain(a)
+                        ?: ks.getCertificate(a)?.let { arrayOf(it) }
+                        ?: throw IllegalStateException("条目 $a 没有证书")
+                    a to (key to chain)
                 }
-                val key = ks.getKey(a, keyPass.ifBlank { storePass }.toCharArray()) as? PrivateKey
-                    ?: return@runCatching null
-                val chain = ks.getCertificateChain(a) ?: return@runCatching null
-                key to chain
-            }.getOrNull()
-            if (result != null) return result
+                attempt.onSuccess { (foundAlias, pair) ->
+                    onDetail("$type：读取成功（密码长度 ${pass.length}，条目 $foundAlias，证书链 ${pair.second.size} 张）")
+                    return pair
+                }.onFailure { e ->
+                    onDetail("$type（密码长度 ${pass.length}）：${e.javaClass.simpleName} ${e.message ?: ""}".trim())
+                }
+            }
         }
+        onDetail("所有可尝试的格式都读不出来")
         return null
     }
 
