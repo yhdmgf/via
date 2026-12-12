@@ -14,8 +14,9 @@ import java.net.URL
  */
 object ModuleRepository {
 
-    private const val API_LATEST =
-        "https://api.github.com/repos/JiGuroLGC/BetterVia/releases/latest"
+    private const val REPO = "JiGuroLGC/BetterVia"
+    private const val UA = "BetterViaPatcher"
+    private const val API_LATEST = "https://api.github.com/repos/$REPO/releases/latest"
 
     data class Release(
         val version: String,
@@ -24,8 +25,48 @@ object ModuleRepository {
         val size: Long
     )
 
-    /** 阻塞调用，务必放在 IO 线程。 */
+    /** 阻塞调用，务必放在 IO 线程。API 失败（限流/被墙）时退回网页解析。 */
     fun fetchLatest(): Release {
+        val byApi = runCatching { fetchByApi() }.getOrNull()
+        if (byApi != null) return byApi
+        return fetchByWeb()
+    }
+
+    /** 网页兜底：从 releases/latest 的跳转地址拿到 tag，再解析资产列表页。 */
+    private fun fetchByWeb(): Release {
+        val latest = (URL("https://github.com/$REPO/releases/latest").openConnection() as HttpURLConnection).apply {
+            connectTimeout = 15_000
+            readTimeout = 20_000
+            instanceFollowRedirects = false
+            setRequestProperty("User-Agent", UA)
+        }
+        val location = latest.headerFields["Location"]?.firstOrNull()
+            ?: latest.getHeaderField("Location")
+            ?: throw IllegalStateException("拿不到最新版本跳转地址")
+        latest.disconnect()
+        val tag = location.trimEnd('/').substringAfterLast("/tag/", "")
+        if (tag.isBlank()) throw IllegalStateException("最新版本标签解析失败：$location")
+        val version = tag.substringAfterLast('_', tag).trim().ifEmpty { tag }
+
+        val page = (URL("https://github.com/$REPO/releases/expanded_assets/$tag").openConnection() as HttpURLConnection).apply {
+            connectTimeout = 15_000
+            readTimeout = 20_000
+            setRequestProperty("User-Agent", UA)
+        }
+        val html = try {
+            page.inputStream.bufferedReader().use { it.readText() }
+        } finally {
+            page.disconnect()
+        }
+        val m = Regex("href=\"([^\"]+\\.apk)\"").find(html)
+            ?: throw IllegalStateException("资产列表里没找到 apk")
+        val href = m.groupValues[1]
+        val url = if (href.startsWith("http")) href else "https://github.com$href"
+        val name = url.substringAfterLast('/')
+        return Release(version = version, apkUrl = url, apkName = name, size = 0)
+    }
+
+    private fun fetchByApi(): Release {
         val conn = (URL(API_LATEST).openConnection() as HttpURLConnection).apply {
             connectTimeout = 15_000
             readTimeout = 20_000
@@ -82,7 +123,7 @@ object ModuleRepository {
             instanceFollowRedirects = true
             setRequestProperty("User-Agent", "BetterViaPatcher")
         }
-        val total = conn.contentLengthLong.takeIf { it > 0 } ?: release.size
+        val total = conn.contentLengthLong.takeIf { it > 0 } ?: release.size.takeIf { it > 0 } ?: 0L
         conn.inputStream.use { input ->
             FileOutputStream(tmp).use { output ->
                 val buf = ByteArray(64 * 1024)

@@ -99,12 +99,16 @@ jobs:
           TAG="${{ steps.ver.outputs.tag }}"
           APK="BetterViaPatcher-v${VER}.apk"
 
+          NOTES="BetterViaPatcher $VER"
+          if [ -f RELEASE_NOTES.md ]; then NOTES=$(cat RELEASE_NOTES.md); fi
+
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$APK" --clobber
+            gh release edit "$TAG" --notes "$NOTES"
           else
             gh release create "$TAG" "$APK" \
               --title "BetterViaPatcher $VER" \
-              --notes "BetterViaPatcher $VER" \
+              --notes "$NOTES" \
               --latest
           fi
           echo "发布完成：$TAG"

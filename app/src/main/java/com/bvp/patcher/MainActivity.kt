@@ -1,5 +1,6 @@
 package com.bvp.patcher
 
+import android.app.AlertDialog
 import android.content.Intent
 import android.text.Editable
 import android.text.TextWatcher
@@ -138,6 +139,7 @@ class MainActivity : AppCompatActivity() {
 
         restorePrefs()
         bindPrefSaving()
+        checkAppUpdate()
     }
 
     // ---------------- 记住上次的选择 ----------------
@@ -221,6 +223,73 @@ class MainActivity : AppCompatActivity() {
                 log("「$label」出错：${t.javaClass.name}: ${t.message}")
                 log(stackOf(t))
                 CrashScreen.show(this, "$label 出错", t)
+            }
+        }
+    }
+
+    // ---------------- 自身更新 ----------------
+
+    private fun checkAppUpdate() {
+        lifecycleScope.launch {
+            val info = withContext(Dispatchers.IO) { UpdateChecker.latest() } ?: return@launch
+            val current = runCatching {
+                packageManager.getPackageInfo(packageName, 0).versionName
+            }.getOrNull() ?: "0"
+            if (!UpdateChecker.isNewer(info.version, current)) return@launch
+            if (prefs.getString("skip_version", null) == info.version) return@launch
+
+            val notes = info.notes.ifBlank { "（这一版没有填写更新日志）" }
+            runCatching {
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("发现新版本 ${info.version} · 当前 $current")
+                    .setMessage(notes)
+                    .setPositiveButton("立即更新") { _, _ -> downloadAndInstall(info) }
+                    .setNeutralButton("跳过此版本") { _, _ ->
+                        prefs.edit().putString("skip_version", info.version).apply()
+                        log("已跳过 ${info.version}")
+                    }
+                    .setNegativeButton("以后再说", null)
+                    .show()
+            }
+        }
+    }
+
+    private fun downloadAndInstall(info: UpdateChecker.Info) {
+        val url = info.apkUrl
+        if (url.isNullOrBlank()) {
+            toast("这一版没有可下载的 APK")
+            return
+        }
+        lifecycleScope.launch {
+            log("开始下载新版本 ${info.version}：${info.apkName ?: url}")
+            val file = withContext(Dispatchers.IO) {
+                runCatching {
+                    val dir = File(cacheDir, "update").apply { mkdirs() }
+                    val target = File(dir, info.apkName ?: "update.apk")
+                    (java.net.URL(url).openConnection() as java.net.HttpURLConnection).apply {
+                        connectTimeout = 15_000
+                        readTimeout = 60_000
+                        instanceFollowRedirects = true
+                        setRequestProperty("User-Agent", "BetterViaPatcher")
+                    }.let { conn ->
+                        conn.inputStream.use { input ->
+                            target.outputStream().use { out -> input.copyTo(out) }
+                        }
+                        conn.disconnect()
+                    }
+                    target
+                }.getOrNull()
+            }
+            if (file == null || file.length() < 100_000) {
+                log("新版本下载失败")
+                toast("下载失败，请稍后重试")
+                return@launch
+            }
+            log("下载完成：${file.absolutePath}  ${file.length() / 1024} KB")
+            if (shizukuGranted() && installViaShizuku(file)) {
+                toast("已通过 Shizuku 安装新版本")
+            } else {
+                installViaIntent(file)
             }
         }
     }
@@ -330,10 +399,15 @@ class MainActivity : AppCompatActivity() {
                 return
             }
             val renamed = ManifestRenamer.rename(src, wantPkg, File(workDir, "via-renamed.apk")) { log(it) }
-            if (renamed == null) {
-                toast("改包名失败，已按原包名继续")
-                log("改包名失败，已按原包名继续")
+            // 用系统自己的解析器验一遍：能读出正确包名才算改写成功
+            val readBack = renamed?.let {
+                runCatching { packageManager.getPackageArchiveInfo(it.absolutePath, 0)?.packageName }.getOrNull()
+            }
+            if (renamed == null || readBack != wantPkg) {
+                toast("改包名没成功，已按原包名继续")
+                log("改包名校验未通过（读出：${readBack ?: "无法解析"}，期望：$wantPkg），已按原包名继续")
             } else {
+                log("改包名校验通过：$readBack")
                 input = renamed
                 viaPkg = wantPkg
             }
@@ -547,9 +621,8 @@ class MainActivity : AppCompatActivity() {
         } ?: (uri.lastPathSegment ?: "未知文件")
 
     private fun log(line: String) {
+        // 只追加文本，不再自动滚到底部，避免打扰用户当前的阅读位置
         b.tvLog.append(if (b.tvLog.text.isNullOrEmpty()) line else "\n$line")
-        // 跑补丁时日志在长，跟着滚到底部
-        b.scroll.post { b.scroll.smoothScrollTo(0, b.cardLog.bottom) }
     }
 
     private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
