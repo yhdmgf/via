@@ -108,4 +108,4 @@
         <item name="android:textColorHint">@color/nox_sub</item>
     </style>
 
-/resources>
+</resources>
