@@ -106,9 +106,11 @@ class MainActivity : AppCompatActivity() {
             b.layoutCustomSign.visibility = if (isDefault) android.view.View.GONE else android.view.View.VISIBLE
         }
 
-        Shizuku.addRequestPermissionResultListener(shizukuListener)
+        runCatching { Shizuku.addRequestPermissionResultListener(shizukuListener) }
+            .onFailure { log("Shizuku 监听注册失败：${it.javaClass.simpleName}: ${it.message}") }
 
-        refreshShizukuState()
+        runCatching { refreshShizukuState() }
+            .onFailure { log("读取 Shizuku 状态失败：${it.javaClass.simpleName}: ${it.message}") }
     }
 
     override fun onDestroy() {
