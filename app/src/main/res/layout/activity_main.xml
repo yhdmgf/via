@@ -379,7 +379,6 @@
 
                 <!-- 包名 -->
                 <LinearLayout
-                    android:id="@+id/layoutPackage"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="vertical"
@@ -388,6 +387,7 @@
                     android:paddingBottom="14dp">
 
                     <com.google.android.material.textfield.TextInputLayout
+                        android:id="@+id/layoutPackage"
                         style="@style/BVP.Input"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
