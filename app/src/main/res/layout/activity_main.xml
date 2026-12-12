@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/scroll"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/bvp_bg"
+    android:background="@color/kz_bg"
     android:fillViewport="true"
     android:scrollbars="none">
 
@@ -11,95 +11,123 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:paddingBottom="28dp">
+        android:paddingBottom="30dp">
 
-        <!-- ================= 顶部标题 ================= -->
+        <!-- ============ 顶部：头像 + 标题 + 日志入口（Kazumi 同款排布） ============ -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:background="@drawable/bg_header"
-            android:orientation="vertical"
-            android:paddingStart="22dp"
-            android:paddingTop="28dp"
-            android:paddingEnd="22dp"
-            android:paddingBottom="26dp">
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="20dp"
+            android:paddingTop="18dp"
+            android:paddingEnd="20dp">
 
             <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
+                android:layout_width="42dp"
+                android:layout_height="42dp"
+                android:background="@drawable/bg_avatar"
                 android:fontFamily="sans-serif-medium"
-                android:letterSpacing="0.02"
-                android:text="BetterVia 集成工具"
-                android:textColor="#FFFFFF"
-                android:textSize="23sp"
-                android:textStyle="bold" />
+                android:gravity="center"
+                android:text="BV"
+                android:textColor="@color/kz_primary"
+                android:textSize="13sp" />
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="12dp"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="sans-serif-light"
+                    android:letterSpacing="0.02"
+                    android:text="BetterVia"
+                    android:textColor="@color/kz_text"
+                    android:textSize="22sp" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="1dp"
+                    android:layout_marginStart="1dp"
+                    android:fontFamily="sans-serif"
+                    android:text="Via × BetterVia 集成打包"
+                    android:textColor="@color/kz_text_sub"
+                    android:textSize="12sp" />
+            </LinearLayout>
 
             <TextView
+                android:id="@+id/btnScrollLog"
+                style="@style/BVP.Chip"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:alpha="0.9"
-                android:fontFamily="sans-serif"
-                android:text="为 Via 浏览器一键注入 BetterVia 模块"
-                android:textColor="#FFFFFF"
-                android:textSize="13sp" />
+                android:background="@drawable/bg_chip_normal"
+                android:text="日志"
+                android:textColor="@color/kz_primary" />
+        </LinearLayout>
+
+        <!-- ============ 胶囊行 ============ -->
+        <HorizontalScrollView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:paddingStart="20dp"
+            android:paddingEnd="20dp"
+            android:scrollbars="none">
 
             <LinearLayout
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="14dp"
                 android:orientation="horizontal">
 
                 <TextView
+                    style="@style/BVP.Chip"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:background="@drawable/bg_pill"
-                    android:fontFamily="sans-serif-medium"
-                    android:paddingStart="12dp"
-                    android:paddingTop="5dp"
-                    android:paddingEnd="12dp"
-                    android:paddingBottom="5dp"
+                    android:background="@drawable/bg_chip_selected"
                     android:text="集成模式"
-                    android:textColor="#FFFFFF"
-                    android:textSize="12sp" />
+                    android:textColor="#FFFFFF" />
 
                 <TextView
+                    style="@style/BVP.Chip"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="8dp"
-                    android:background="@drawable/bg_pill"
-                    android:fontFamily="sans-serif-medium"
-                    android:paddingStart="12dp"
-                    android:paddingTop="5dp"
-                    android:paddingEnd="12dp"
-                    android:paddingBottom="5dp"
-                    android:text="自动签名"
-                    android:textColor="#FFFFFF"
-                    android:textSize="12sp" />
+                    android:background="@drawable/bg_chip_normal"
+                    android:text="内置签名"
+                    android:textColor="@color/kz_primary" />
 
                 <TextView
+                    style="@style/BVP.Chip"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="8dp"
-                    android:background="@drawable/bg_pill"
-                    android:fontFamily="sans-serif-medium"
-                    android:paddingStart="12dp"
-                    android:paddingTop="5dp"
-                    android:paddingEnd="12dp"
-                    android:paddingBottom="5dp"
+                    android:background="@drawable/bg_chip_normal"
                     android:text="Shizuku 安装"
-                    android:textColor="#FFFFFF"
-                    android:textSize="12sp" />
-            </LinearLayout>
-        </LinearLayout>
+                    android:textColor="@color/kz_primary" />
 
-        <!-- ================= 1. 模块 ================= -->
+                <TextView
+                    style="@style/BVP.Chip"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:background="@drawable/bg_chip_normal"
+                    android:text="单页"
+                    android:textColor="@color/kz_primary" />
+            </LinearLayout>
+        </HorizontalScrollView>
+
+        <!-- ============ ① 模块 ============ -->
         <com.google.android.material.card.MaterialCardView
             style="@style/BVP.Card"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginStart="16dp"
-            android:layout_marginTop="16dp"
+            android:layout_marginTop="18dp"
             android:layout_marginEnd="16dp">
 
             <LinearLayout
@@ -124,14 +152,14 @@
                             style="@style/BVP.SectionTitle"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="① 模块" />
+                            android:text="模块" />
 
                         <TextView
                             style="@style/BVP.Body"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="2dp"
-                            android:text="BetterVia，自动获取最新版本" />
+                            android:layout_marginTop="3dp"
+                            android:text="BetterVia · 自动获取最新版本" />
                     </LinearLayout>
 
                     <com.google.android.material.button.MaterialButton
@@ -149,15 +177,15 @@
                     android:layout_marginTop="12dp"
                     android:background="@drawable/bg_status"
                     android:fontFamily="sans-serif"
-                    android:lineSpacingExtra="3dp"
-                    android:padding="12dp"
+                    android:lineSpacingExtra="4dp"
+                    android:padding="13dp"
                     android:text="未检测"
-                    android:textColor="@color/bvp_text_sub"
+                    android:textColor="@color/kz_text_sub"
                     android:textSize="13sp" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
-        <!-- ================= 2. Via ================= -->
+        <!-- ============ ② Via ============ -->
         <com.google.android.material.card.MaterialCardView
             style="@style/BVP.Card"
             android:layout_width="match_parent"
@@ -176,14 +204,14 @@
                     style="@style/BVP.SectionTitle"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="② Via 安装包" />
+                    android:text="Via 安装包" />
 
                 <TextView
                     style="@style/BVP.Body"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp"
-                    android:text="从本地选择原版 Via APK（建议 7.5.0）" />
+                    android:layout_marginTop="3dp"
+                    android:text="从本地选择原版 Via APK，建议 7.5.0" />
 
                 <TextView
                     android:id="@+id/tvVia"
@@ -192,15 +220,15 @@
                     android:layout_marginTop="12dp"
                     android:background="@drawable/bg_status"
                     android:fontFamily="sans-serif"
-                    android:lineSpacingExtra="3dp"
-                    android:padding="12dp"
+                    android:lineSpacingExtra="4dp"
+                    android:padding="13dp"
                     android:text="未选择"
-                    android:textColor="@color/bvp_text_sub"
+                    android:textColor="@color/kz_text_sub"
                     android:textSize="13sp" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnPickVia"
-                    style="@style/BVP.Button.Outlined"
+                    style="@style/BVP.Button.Tonal"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="12dp"
@@ -208,7 +236,7 @@
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
-        <!-- ================= 3. 签名与输出 ================= -->
+        <!-- ============ ③ 签名与输出 ============ -->
         <com.google.android.material.card.MaterialCardView
             style="@style/BVP.Card"
             android:layout_width="match_parent"
@@ -227,14 +255,14 @@
                     style="@style/BVP.SectionTitle"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="③ 签名与输出" />
+                    android:text="签名与输出" />
 
                 <TextView
                     style="@style/BVP.Body"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp"
-                    android:text="默认用内置测试证书签名，产物可直接安装" />
+                    android:layout_marginTop="3dp"
+                    android:text="默认用内置证书在手机上现签，产物可直接安装" />
 
                 <com.google.android.material.switchmaterial.SwitchMaterial
                     android:id="@+id/switchDefaultSign"
@@ -244,14 +272,14 @@
                     android:checked="true"
                     android:fontFamily="sans-serif-medium"
                     android:text="使用内置测试签名"
-                    android:textColor="@color/bvp_text"
+                    android:textColor="@color/kz_text"
                     android:textSize="14sp" />
 
                 <LinearLayout
                     android:id="@+id/layoutCustomSign"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
+                    android:layout_marginTop="4dp"
                     android:orientation="vertical"
                     android:visibility="gone">
 
@@ -262,15 +290,15 @@
                         android:layout_marginTop="8dp"
                         android:background="@drawable/bg_status"
                         android:fontFamily="sans-serif"
-                        android:lineSpacingExtra="3dp"
-                        android:padding="12dp"
+                        android:lineSpacingExtra="4dp"
+                        android:padding="13dp"
                         android:text="未选择 keystore"
-                        android:textColor="@color/bvp_text_sub"
+                        android:textColor="@color/kz_text_sub"
                         android:textSize="13sp" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnPickKeystore"
-                        style="@style/BVP.Button.Outlined"
+                        style="@style/BVP.Button.Tonal"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="10dp"
@@ -335,7 +363,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="1dp"
                     android:layout_marginTop="16dp"
-                    android:background="@color/bvp_stroke" />
+                    android:background="@color/kz_divider" />
 
                 <TextView
                     android:id="@+id/tvOut"
@@ -344,15 +372,15 @@
                     android:layout_marginTop="14dp"
                     android:background="@drawable/bg_status"
                     android:fontFamily="sans-serif"
-                    android:lineSpacingExtra="3dp"
-                    android:padding="12dp"
+                    android:lineSpacingExtra="4dp"
+                    android:padding="13dp"
                     android:text="输出目录：应用私有目录（可选自定义）"
-                    android:textColor="@color/bvp_text_sub"
+                    android:textColor="@color/kz_text_sub"
                     android:textSize="13sp" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnPickOut"
-                    style="@style/BVP.Button.Outlined"
+                    style="@style/BVP.Button.Tonal"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="10dp"
@@ -360,7 +388,7 @@
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
-        <!-- ================= 4. 操作 ================= -->
+        <!-- ============ ④ 操作 ============ -->
         <com.google.android.material.card.MaterialCardView
             style="@style/BVP.Card"
             android:layout_width="match_parent"
@@ -385,7 +413,7 @@
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnInstall"
-                    style="@style/BVP.Button.Outlined"
+                    style="@style/BVP.Button.Tonal"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="10dp"
@@ -395,7 +423,7 @@
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="14dp"
+                    android:layout_marginTop="12dp"
                     android:gravity="center_vertical"
                     android:orientation="horizontal">
 
@@ -417,8 +445,9 @@
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
-        <!-- ================= 5. 日志 ================= -->
+        <!-- ============ ⑤ 日志 ============ -->
         <com.google.android.material.card.MaterialCardView
+            android:id="@+id/cardLog"
             style="@style/BVP.Card"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -448,7 +477,7 @@
                     android:lineSpacingExtra="3dp"
                     android:minHeight="150dp"
                     android:padding="14dp"
-                    android:textColor="@color/bvp_log_text"
+                    android:textColor="@color/kz_log_text"
                     android:textIsSelectable="true"
                     android:textSize="11sp" />
             </LinearLayout>

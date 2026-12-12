@@ -87,6 +87,9 @@ class MainActivity : AppCompatActivity() {
         b.btnPatch.setOnClickListener { startPatch() }
         b.btnShizuku.setOnClickListener { handleShizuku() }
         b.btnInstall.setOnClickListener { installOutput() }
+        b.btnScrollLog.setOnClickListener {
+            b.scroll.smoothScrollTo(0, b.cardLog.top)
+        }
 
         b.switchDefaultSign.setOnCheckedChangeListener { _, isDefault ->
             b.layoutCustomSign.visibility = if (isDefault) android.view.View.GONE else android.view.View.VISIBLE
@@ -386,6 +389,8 @@ class MainActivity : AppCompatActivity() {
 
     private fun log(line: String) {
         b.tvLog.append(if (b.tvLog.text.isNullOrEmpty()) line else "\n$line")
+        // 跑补丁时日志在长，跟着滚到底部
+        b.scroll.post { b.scroll.smoothScrollTo(0, b.cardLog.bottom) }
     }
 
     private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
