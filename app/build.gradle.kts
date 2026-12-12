@@ -12,7 +12,7 @@ android {
         minSdk = 28
         targetSdk = 34
         versionCode = 1
-        versionName = "1.4"
+        versionName = "1.5"
     }
 
     buildFeatures {

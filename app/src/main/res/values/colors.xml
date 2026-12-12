@@ -1,27 +1,43 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Kazumi 风：米白底 + 深墨绿主色 + 浅绿胶囊 -->
-    <color name="kz_bg">#F4F6F0</color>
-    <color name="kz_surface">#FFFFFF</color>
-    <color name="kz_primary">#3E5B44</color>
-    <color name="kz_primary_dark">#2E4636</color>
-    <color name="kz_chip">#E4EEDF</color>
-    <color name="kz_field">#F1F4EB</color>
-    <color name="kz_divider">#E7ECE2</color>
-    <color name="kz_text">#1F2A24</color>
-    <color name="kz_text_sub">#8A938A</color>
-    <color name="kz_log_bg">#1E2A22</color>
-    <color name="kz_log_text">#BCE7C4</color>
+    <!-- Nox / HyperOS 风格色板 -->
+    <color name="nox_bg">#F5F5F6</color>
+    <color name="nox_card">#FFFFFF</color>
+    <color name="nox_blue">#3482FF</color>
+    <color name="nox_blue_dark">#2C6FE0</color>
+    <color name="nox_blue_container">#E8F1FF</color>
+    <color name="nox_text">#111111</color>
+    <color name="nox_sub">#9A9A9E</color>
+    <color name="nox_line">#ECECEE</color>
+    <color name="nox_capsule">#F0F0F2</color>
+    <color name="nox_log_bg">#F6F6F8</color>
+    <color name="nox_log_text">#44484D</color>
+    <color name="nox_green">#00B34A</color>
+    <color name="nox_orange">#FF8A00</color>
+    <color name="nox_purple">#8B5CF6</color>
+    <color name="nox_red">#E54545</color>
+
     <!-- 兼容旧引用 -->
-    <color name="bvp_bg">@color/kz_bg</color>
-    <color name="bvp_card">@color/kz_surface</color>
-    <color name="bvp_stroke">@color/kz_divider</color>
-    <color name="bvp_text">@color/kz_text</color>
-    <color name="bvp_text_sub">@color/kz_text_sub</color>
-    <color name="bvp_primary">@color/kz_primary</color>
-    <color name="bvp_primary_dark">@color/kz_primary_dark</color>
-    <color name="bvp_accent">@color/kz_chip</color>
-    <color name="bvp_log_bg">@color/kz_log_bg</color>
-    <color name="bvp_log_text">@color/kz_log_text</color>
-    <color name="bvp_success">#4E8A5E</color>
+    <color name="kz_bg">@color/nox_bg</color>
+    <color name="kz_surface">@color/nox_card</color>
+    <color name="kz_primary">@color/nox_blue</color>
+    <color name="kz_primary_dark">@color/nox_blue_dark</color>
+    <color name="kz_chip">@color/nox_blue_container</color>
+    <color name="kz_field">@color/nox_capsule</color>
+    <color name="kz_divider">@color/nox_line</color>
+    <color name="kz_text">@color/nox_text</color>
+    <color name="kz_text_sub">@color/nox_sub</color>
+    <color name="kz_log_bg">@color/nox_log_bg</color>
+    <color name="kz_log_text">@color/nox_log_text</color>
+    <color name="bvp_bg">@color/nox_bg</color>
+    <color name="bvp_card">@color/nox_card</color>
+    <color name="bvp_stroke">@color/nox_line</color>
+    <color name="bvp_text">@color/nox_text</color>
+    <color name="bvp_text_sub">@color/nox_sub</color>
+    <color name="bvp_primary">@color/nox_blue</color>
+    <color name="bvp_primary_dark">@color/nox_blue_dark</color>
+    <color name="bvp_accent">@color/nox_blue_container</color>
+    <color name="bvp_log_bg">@color/nox_log_bg</color>
+    <color name="bvp_log_text">@color/nox_log_text</color>
+    <color name="bvp_success">@color/nox_green</color>
 </resources>

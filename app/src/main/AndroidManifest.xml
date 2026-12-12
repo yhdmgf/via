@@ -12,7 +12,7 @@
         android:theme="@style/Theme.BVP">
 
         <activity
-            android:name=".MainActivity"
+            android:name=".GuideActivity"
             android:exported="true"
             android:label="@string/app_name">
             <intent-filter>
@@ -20,6 +20,11 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="false"
+            android:label="@string/app_name" />
 
         <provider
             android:name="rikka.shizuku.ShizukuProvider"

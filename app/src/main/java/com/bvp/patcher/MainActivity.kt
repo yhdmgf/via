@@ -50,7 +50,7 @@ class MainActivity : AppCompatActivity() {
                 return@registerForActivityResult
             }
             viaApk = file
-            b.tvVia.text = "${displayName(uri)}\n${file.length() / 1024} KB"
+            b.tvVia.text = "${displayName(uri)} · ${file.length() / 1024} KB"
             log("已选择 Via：${displayName(uri)}")
         }
 
@@ -63,14 +63,14 @@ class MainActivity : AppCompatActivity() {
                 return@registerForActivityResult
             }
             keystoreFile = file
-            b.tvKeystore.text = "${displayName(uri)}\n${file.length()} B"
+            b.tvKeystore.text = displayName(uri)
         }
 
     private val pickOutDir =
         registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri: Uri? ->
             if (uri == null) return@registerForActivityResult
             outTree = uri
-            b.tvOut.text = "已选择：$uri"
+            b.tvOut.text = "已自定义"
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -111,7 +111,7 @@ class MainActivity : AppCompatActivity() {
         if (running) return
         running = true
         b.btnCheckModule.isEnabled = false
-        b.tvModule.text = "正在查询最新版本…"
+        b.tvModule.text = "查询中…"
 
         lifecycleScope.launch {
             try {
@@ -121,21 +121,21 @@ class MainActivity : AppCompatActivity() {
                 val cached = ModuleRepository.localApk(moduleDir, release)
                 if (cached.exists() && cached.length() > 100_000) {
                     moduleApk = cached
-                    b.tvModule.text = "版本 ${release.version}\n已缓存：${cached.name}"
+                    b.tvModule.text = "${release.version} · 已缓存"
                     log("复用已下载模块：${cached.absolutePath}")
                 } else {
-                    b.tvModule.text = "版本 ${release.version}\n正在下载…"
+                    b.tvModule.text = "${release.version} · 下载中"
                     val file = withContext(Dispatchers.IO) {
                         ModuleRepository.download(release, moduleDir) { p ->
-                            runOnUiThread { b.tvModule.text = "版本 ${release.version}\n下载中 $p%" }
+                            runOnUiThread { b.tvModule.text = "${release.version} · $p%" }
                         }
                     }
                     moduleApk = file
-                    b.tvModule.text = "版本 ${release.version}\n已下载：${file.name}"
+                    b.tvModule.text = "${release.version} · 已下载"
                     log("模块已保存到私有目录：${file.absolutePath}")
                 }
             } catch (e: Exception) {
-                b.tvModule.text = "检测失败：${e.message}"
+                b.tvModule.text = "检测失败"
                 log("检测失败：${e.message}")
             } finally {
                 running = false
