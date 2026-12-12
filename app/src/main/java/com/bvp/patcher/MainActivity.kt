@@ -621,8 +621,16 @@ class MainActivity : AppCompatActivity() {
         } ?: (uri.lastPathSegment ?: "未知文件")
 
     private fun log(line: String) {
-        // 只追加文本，不再自动滚到底部，避免打扰用户当前的阅读位置
-        b.tvLog.append(if (b.tvLog.text.isNullOrEmpty()) line else "\n$line")
+        // 追加文本时保持用户当前阅读位置：只有原本就在底部时才跟随到最新一行
+        val v = b.tvLog
+        val oldY = v.scrollY
+        val atBottom = v.lineHeight <= 0 || oldY + v.height + 8 >= v.lineCount * v.lineHeight
+        v.append(if (v.text.isNullOrEmpty()) line else "\n$line")
+        if (v.lineHeight > 0) {
+            v.post {
+                if (atBottom) v.scrollTo(0, (v.lineCount * v.lineHeight).coerceAtLeast(0)) else v.scrollTo(0, oldY)
+            }
+        }
     }
 
     private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()

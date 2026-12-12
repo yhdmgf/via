@@ -79,7 +79,10 @@ object ManifestRenamer {
     )
 
     private fun u8(b: ByteArray, p: Int) = b[p].toInt() and 0xff
-    private fun u16(b: ByteArray, p: Int) = ((b[p].toInt() and 0xff) shl 8) or (b[p + 1].toInt() and 0xff)
+
+    /** 小端 16 位：AXML 的块头（type/headerSize）和元素属性区（attributeStart/Size/Count）都是小端。 */
+    private fun u16(b: ByteArray, p: Int) = (b[p].toInt() and 0xff) or ((b[p + 1].toInt() and 0xff) shl 8)
+
     private fun u32(b: ByteArray, p: Int) = ByteBuffer.wrap(b, p, 4).order(ByteOrder.LITTLE_ENDIAN).int
 
     private fun packageOf(manifest: ByteArray): String? {
@@ -231,9 +234,11 @@ object ManifestRenamer {
                 val raw = s.toByteArray(Charsets.UTF_16LE)
                 val n = raw.size / 2
                 if (n > 0x7fff) {
-                    data.write(((n shr 16) and 0x7fff) or 0x8000); data.write((n shr 8) and 0xff); data.write(n and 0xff)
+                    val hi = 0x8000 or ((n shr 16) and 0x7fff)
+                    data.write(hi and 0xff); data.write((hi shr 8) and 0xff)
+                    data.write(n and 0xff); data.write((n shr 8) and 0xff)
                 } else {
-                    data.write((n shr 8) and 0xff); data.write(n and 0xff)
+                    data.write(n and 0xff); data.write((n shr 8) and 0xff)
                 }
                 data.write(raw)
                 data.write(0); data.write(0)
@@ -245,7 +250,7 @@ object ManifestRenamer {
         val stringsStart = 28 + 4 * strings.size + 4 * styleCount
         val size = stringsStart + dataBytes.size
         val buf = ByteArrayOutputStream(size)
-        fun w16(v: Int) { buf.write((v shr 8) and 0xff); buf.write(v and 0xff) }
+        fun w16(v: Int) { buf.write(v and 0xff); buf.write((v shr 8) and 0xff) }
         fun w32(v: Int) { buf.write(v and 0xff); buf.write((v shr 8) and 0xff); buf.write((v shr 16) and 0xff); buf.write((v shr 24) and 0xff) }
         w16(0x0001); w16(28); w32(size)
         w32(strings.size); w32(styleCount); w32(if (utf8) 0x100 else 0)
