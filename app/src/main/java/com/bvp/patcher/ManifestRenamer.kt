@@ -171,6 +171,9 @@ object ManifestRenamer {
     /** 返回改好的清单字节 + 改动条数说明。 */
     private fun rewrite(manifest: ByteArray, oldPkg: String, newPkg: String): Pair<ByteArray, List<String>>? {
         val pool = parsePool(manifest) ?: return null
+        // 重建字符串池时只重排 string offsets，style offsets 原样搬不了；
+        // 带 style 的清单硬写会把块结构写坏，宁可拒绝也不要交出坏包
+        if (pool.styleCount != 0) return null
         val attrs = walk(manifest, pool)
         val strings = pool.strings.toMutableList()
         val notes = ArrayList<String>()

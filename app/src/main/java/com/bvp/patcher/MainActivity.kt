@@ -33,10 +33,15 @@ class MainActivity : AppCompatActivity() {
     private lateinit var b: ActivityMainBinding
 
     private var viaApk: File? = null
+
+    /** 源包装进去时的真实包名，永远指向「选中的那份 Via」，不会被改名后的包名覆盖。 */
     private var viaPkg: String? = null
     private var keystoreFile: File? = null
     private var moduleApk: File? = null
     private var outputApk: File? = null
+
+    /** 成品实际的包名，安装前用来判断会不会和已装的包撞签名。 */
+    private var outputPkg: String? = null
     private var outTree: Uri? = null
     private var running = false
 
@@ -64,9 +69,7 @@ class MainActivity : AppCompatActivity() {
                 return@registerForActivityResult
             }
             viaApk = file
-            viaPkg = runCatching {
-                packageManager.getPackageArchiveInfo(file.absolutePath, 0)?.packageName
-            }.getOrNull()
+            viaPkg = apkPackage(file)
             val name = displayName(uri)
             b.tvVia.text = "$name · ${file.length() / 1024} KB" +
                 (viaPkg?.let { " · $it" } ?: "")
@@ -561,49 +564,48 @@ class MainActivity : AppCompatActivity() {
 
         // 包名（可选）：填了就改成共存版
         val wantPkg = b.etPackage.text.toString().trim()
-        val originalPkg = viaPkg ?: runCatching {
-            packageManager.getPackageArchiveInfo(src.absolutePath, 0)?.packageName
-        }.getOrNull()
+        // 每次都从源包现场读包名：viaPkg 只记「选中的那份 Via」，改名后的包名绝不能写回去，
+        // 否则下一次运行会拿改名结果当原包名，判定「和原包名相同」直接跳过改写，产出装不上的包。
+        val originalPkg = apkPackage(src) ?: viaPkg
+        log("源包：${src.name}（包名 ${originalPkg ?: "无法识别"}）")
+
         var input = src
+        var expectedPkg = originalPkg
         if (wantPkg.isNotEmpty() && wantPkg != originalPkg) {
             if (!Regex("^[a-zA-Z][a-zA-Z0-9_]*(\\.[a-zA-Z][a-zA-Z0-9_]*)+$").matches(wantPkg)) {
                 toast("包名格式不对，例如 mark.via.pro")
                 return
             }
-            if (wantPkg == "mark.via") {
-                toast("这个包名就是原包名")
-                return
-            }
             val renamed = ManifestRenamer.rename(src, wantPkg, File(workDir, "via-renamed.apk")) { log(it) }
             // 用系统自己的解析器验一遍：能读出正确包名才算改写成功
-            val readBack = renamed?.let {
-                runCatching { packageManager.getPackageArchiveInfo(it.absolutePath, 0)?.packageName }.getOrNull()
-            }
+            val readBack = apkPackage(renamed)
             if (renamed == null || readBack != wantPkg) {
-                toast("改包名没成功，已按原包名继续")
-                log("改包名校验未通过（读出：${readBack ?: "无法解析"}，期望：$wantPkg），已按原包名继续")
-            } else {
-                log("改包名校验通过：$readBack")
-                // LSPatch 会读输入包的签名证书，改名后原签名已失效，必须重新签一次
-                val spec = custom ?: builtinTestKeystore()
-                val signed = if (spec != null) {
-                    val f = File(workDir, "via-renamed-signed.apk")
-                    log("重新签名改名后的包…")
-                    ApkSignerHelper.sign(renamed, f, spec)
-                } else {
-                    null
-                }
-                if (signed != null) {
-                    log("已重新签名：${signed.name}（${signed.length() / 1024} KB）")
-                    input = signed
-                } else {
-                    log("重新签名失败，继续用未签名的改名包（LSPatch 可能会拒绝）")
-                    input = renamed
-                }
-                viaPkg = wantPkg
+                // 以前这里「按原包名继续」，结果悄悄产出一份和原版同包名的包，装上去必失败还看不出来
+                log("改包名校验未通过（读出：${readBack ?: "无法解析"}，期望：$wantPkg），已中止")
+                toast("改包名没成功，已中止")
+                return
             }
-        } else if (wantPkg.isNotEmpty() && wantPkg == originalPkg) {
-            log("包名与原包名相同，不做改写")
+            log("改包名校验通过：$readBack")
+            // LSPatch 会读输入包的签名证书，改名后原签名已失效，必须重新签一次
+            val spec = custom ?: builtinTestKeystore()
+            val signed = if (spec != null) {
+                val f = File(workDir, "via-renamed-signed.apk")
+                log("重新签名改名后的包…")
+                ApkSignerHelper.sign(renamed, f, spec)
+            } else {
+                null
+            }
+            if (signed == null) {
+                // 未签名的改名包 LSPatch 读不到原签名，直接报 get original signature failed，别硬上
+                log("改名包重新签名失败，已中止")
+                toast("改名包重新签名失败，已中止")
+                return
+            }
+            log("已重新签名：${signed.name}（${signed.length() / 1024} KB）")
+            input = signed
+            expectedPkg = wantPkg
+        } else if (wantPkg.isNotEmpty()) {
+            log("输入的包名就是原包名 $originalPkg，不做改写（会和已安装的同名包撞签名，装之前得先卸载）")
         }
 
         running = true
@@ -682,7 +684,16 @@ class MainActivity : AppCompatActivity() {
                 }
                 notes.forEach { log(it) }
                 log("成品自检：${ApkZip.inspect(done)}")
+
+                // 交付前再核一次包名：改没改成功以成品为准，不靠中间步骤的自我感觉
+                val outPkg = apkPackage(done)
+                if (expectedPkg != null && outPkg != expectedPkg) {
+                    log("成品包名校验失败：期望 $expectedPkg，实际 ${outPkg ?: "无法解析"}，已停止")
+                    throw IllegalStateException("成品包名没切换成功（实际 ${outPkg ?: "无法解析"}）")
+                }
+                if (outPkg != null) log("成品包名：$outPkg")
                 outputApk = done
+                outputPkg = outPkg
                 log("完成：${done.absolutePath}  ${done.length() / 1024} KB")
 
                 // 如果选了输出目录，再导出到用户指定位置
@@ -708,14 +719,26 @@ class MainActivity : AppCompatActivity() {
 
     private fun installOutput() {
         val apk = outputApk ?: return
-        if (shizukuGranted() && installViaShizuku(apk)) {
-            toast("已通过 Shizuku 安装")
-            return
+        if (shizukuGranted()) {
+            val r = installViaShizukuDetailed(apk)
+            if (r.ok) {
+                toast("已通过 Shizuku 安装")
+                return
+            }
+            // 同名包但签名不同：系统绝对不会覆盖，只能先卸旧包。别让它静悄悄失败
+            if (r.conflict) {
+                promptUninstall(apk)
+                return
+            }
         }
         installViaIntent(apk)
     }
 
-    private fun installViaShizuku(apk: File): Boolean = try {
+    private data class InstallResult(val ok: Boolean, val conflict: Boolean, val message: String)
+
+    private fun installViaShizuku(apk: File): Boolean = installViaShizukuDetailed(apk).ok
+
+    private fun installViaShizukuDetailed(apk: File): InstallResult = try {
         // Shizuku 进程以 shell 身份运行，读不到应用私有目录，先推到 /data/local/tmp
         val remote = "/data/local/tmp/bvp_install.apk"
         val push = ShizukuShell.exec(arrayOf("sh", "-c", "cat > $remote"))
@@ -728,12 +751,73 @@ class MainActivity : AppCompatActivity() {
             arrayOf("pm", "install", "-r", "-d", "--user", "0", remote)
         )
         val code = install.waitFor()
-        val err = install.errorStream.bufferedReader().readText()
-        val out = install.inputStream.bufferedReader().readText()
-        log("Shizuku 安装返回码：$code ${out.trim()} ${err.trim()}".trim())
-        code == 0
+        val err = install.errorStream.bufferedReader().readText().trim()
+        val out = install.inputStream.bufferedReader().readText().trim()
+        val msg = "$out $err".trim()
+        log("Shizuku 安装返回码：$code $msg".trim())
+        val conflict = msg.contains("INSTALL_FAILED_UPDATE_INCOMPATIBLE") ||
+            msg.contains("signatures do not match")
+        InstallResult(code == 0 && !msg.contains("Failure"), conflict, msg)
     } catch (e: Throwable) {
         log("Shizuku 安装异常：${e.message}")
+        InstallResult(false, false, e.message ?: "")
+    }
+
+    /** 设备上已有同包名、不同签名的包：问一句再卸载（会清掉那个包的数据）。 */
+    private fun promptUninstall(apk: File) {
+        val pkg = apkPackage(apk) ?: outputPkg ?: return
+        AlertDialog.Builder(this)
+            .setTitle("同名包签名冲突")
+            .setMessage(
+                "设备上已经装了 $pkg，但签名和这次的包不一样，系统拒绝覆盖安装。\n\n" +
+                    "卸载 $pkg 再装新版？卸载会清掉它的数据（书签、设置、登录状态）。"
+            )
+            .setPositiveButton("卸载并重装") { _, _ -> uninstallThenInstall(pkg, apk) }
+            .setNeutralButton("换个包名") { _, _ -> switchPkg(pkg) }
+            .setNegativeButton("取消", null)
+            .show()
+    }
+
+    /** 不想卸载旧包时的替代方案：把包名顺手往后挪一位，重新集成即可共存。 */
+    private fun switchPkg(pkg: String) {
+        val next = nextPkgName(pkg)
+        b.etPackage.setText(next)
+        log("包名已改成 $next，重新点「开始集成」就能和 $pkg 共存")
+        toast("包名改为 $next，重新集成")
+    }
+
+    private fun nextPkgName(pkg: String): String {
+        if (pkg.isEmpty()) return "mark.vib"
+        val last = pkg.last()
+        return when (last) {
+            in 'a'..'y', in 'A'..'Y' -> pkg.dropLast(1) + (last + 1)
+            else -> pkg + "2"
+        }
+    }
+
+    private fun uninstallThenInstall(pkg: String, apk: File) {
+        lifecycleScope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                uninstallViaShizuku(pkg) && installViaShizukuDetailed(apk).ok
+            }
+            if (ok) {
+                toast("已卸载 $pkg 并重新安装")
+            } else {
+                toast("卸载/重装没成功，见日志")
+                installViaIntent(apk)
+            }
+        }
+    }
+
+    private fun uninstallViaShizuku(pkg: String): Boolean = try {
+        val p = ShizukuShell.exec(arrayOf("pm", "uninstall", "--user", "0", pkg))
+        val code = p.waitFor()
+        val out = p.inputStream.bufferedReader().readText().trim()
+        val err = p.errorStream.bufferedReader().readText().trim()
+        log("Shizuku 卸载 $pkg：返回码 $code $out $err".trim())
+        code == 0 && !out.contains("Failure") && !err.contains("Failure")
+    } catch (e: Throwable) {
+        log("Shizuku 卸载异常：${e.message}")
         false
     }
 
@@ -796,6 +880,11 @@ class MainActivity : AppCompatActivity() {
             log("内置签名已就绪：${spec.path}")
         }
         return spec
+    }
+
+    /** 读 apk 的真实包名（走系统解析器，改名前后的包都用它核）。 */
+    private fun apkPackage(file: File?): String? = file?.let {
+        runCatching { packageManager.getPackageArchiveInfo(it.absolutePath, 0)?.packageName }.getOrNull()
     }
 
     private fun stackOf(t: Throwable, maxFrames: Int = 8): String {
