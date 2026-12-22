@@ -4,7 +4,7 @@
 
 选择一份 Via 安装包，App 会取最新的 BetterVia 模块，用集成模式合并成一份新的 APK 并现场签名，产物可直接安装。不需要电脑，也不需要保留 LSPatch 管理器。
 
-当前版本：**2.1** · [下载 Release](https://github.com/yhdmgf/via/releases/latest)
+当前版本：**2.8** · [下载 Release](https://github.com/yhdmgf/via/releases/latest)
 
 ## 功能
 
