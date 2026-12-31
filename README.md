@@ -47,8 +47,8 @@
 
 仓库自带两个 GitHub Actions 工作流，均为**手动触发**：
 
-- `Build APK`：构建 debug 包并作为 artifact 上传。
-- `Release APK`：构建 release 包，对齐后用固定密钥签名，以当前 `versionName` 为标签发布到 Releases。
+- `构建调试安装包`：构建 debug 包并作为 artifact 上传。
+- `发布正式版安装包`：构建 release 包，对齐后用固定密钥签名，以当前 `versionName` 为标签发布到 Releases。
 
 签名材料不入库，构建时由 Actions Secrets 注入：
 

@@ -1,4 +1,4 @@
-name: Build APK
+name: 构建调试安装包
 
 # 只手动触发：不再每次 push 都构建
 on:
