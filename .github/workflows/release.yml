@@ -1,4 +1,4 @@
-name: 发布正式版安装包
+name: Release APK
 
 # 构建完成后自动签名并发布 Release。
 # 签名材料（sign_cert.der / sign_key.pk8）不再入库，改由 Actions Secrets 注入：
